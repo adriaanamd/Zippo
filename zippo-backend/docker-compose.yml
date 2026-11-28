@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: zippo
+      POSTGRES_PASSWORD: zippo
+      POSTGRES_DB: zippo
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zippo -d zippo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - zippo_pgdata:/var/lib/postgresql/data
+
+  api:
+    build: .
+    environment:
+      ZIPPO_APP_ENV: development
+      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_JWT_SECRET_KEY: change-me-in-staging-32-bytes-minimum!
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && python -m zippo.seed && uvicorn zippo.main:app --host 0.0.0.0 --port 8000"
+
+  worker:
+    build: .
+    environment:
+      ZIPPO_APP_ENV: development
+      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "zippo.worker_main"]
+
+volumes:
+  zippo_pgdata:
