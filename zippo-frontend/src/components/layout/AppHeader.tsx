@@ -11,35 +11,51 @@ const PORTAL_TITLE: Record<Exclude<Role, "buyer">, string> = {
   admin: "Operations control",
 };
 
+const BUYER_NAV_CLASS = "border-0 bg-transparent text-[12px] font-semibold text-[#f4dce0]";
+
 export function AppHeader({ role }: { role: Role }) {
   const router = useRouter();
   const { cart } = useCart();
 
   return (
-    <header className="app-header">
-      <button className="logo-button" onClick={() => router.push("/")}>
-        <Brand light />
+    <header className="flex h-[74px] items-center gap-[70px] bg-burgundy px-[max(24px,calc((100vw-1240px)/2))] text-white max-mobile:h-[66px] max-mobile:gap-[15px] max-mobile:px-4">
+      <button className="border-0 bg-transparent p-0 text-inherit" onClick={() => router.push("/")}>
+        <Brand light hideTypeOnMobile />
       </button>
-      <nav>
+      <nav className="flex flex-1 gap-[30px] max-mobile:hidden">
         {role === "buyer" ? (
           <>
-            <button onClick={() => router.push("/app/recommendations")}>Gifts</button>
-            <button onClick={() => router.push("/app/gift")}>Gift finder</button>
-            <button onClick={() => router.push("/app/orders")}>My orders</button>
-            <button onClick={() => router.push("/app/profile")}>Profile</button>
+            <button className={BUYER_NAV_CLASS} onClick={() => router.push("/app/recommendations")}>
+              Gifts
+            </button>
+            <button className={BUYER_NAV_CLASS} onClick={() => router.push("/app/gift")}>
+              Gift finder
+            </button>
+            <button className={BUYER_NAV_CLASS} onClick={() => router.push("/app/orders")}>
+              My orders
+            </button>
+            <button className={BUYER_NAV_CLASS} onClick={() => router.push("/app/profile")}>
+              Profile
+            </button>
           </>
         ) : (
-          <span className="portal-title">{PORTAL_TITLE[role]}</span>
+          <span className="text-[12px] text-[#efcbd0]">{PORTAL_TITLE[role]}</span>
         )}
       </nav>
-      <div className="app-header-actions">
+      <div className="flex items-center gap-[13px] max-mobile:ml-auto">
         {role === "buyer" && (
-          <button className="cart-button" onClick={() => router.push("/cart")}>
-            Cart <b>{cart ? 1 : 0}</b>
+          <button
+            className="rounded-[8px] border border-white/30 bg-transparent px-[11px] py-2 text-[11px] text-white"
+            onClick={() => router.push("/cart")}
+          >
+            Cart{" "}
+            <b className="ml-[5px] rounded-full bg-white px-1.5 py-[2px] text-burgundy">
+              {cart ? 1 : 0}
+            </b>
           </button>
         )}
         <button
-          className="avatar"
+          className="h-[34px] w-[34px] rounded-full border-0 bg-[#f5d8dc] text-[10px] font-extrabold text-burgundy"
           aria-label="Sign out of demo"
           title="Sign out of demo"
           onClick={() => router.push("/login")}
