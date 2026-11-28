@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Gift, GiftCategory } from "@/types/gift";
-import { GIFTS, GIFT_CATEGORIES } from "@/mock/gifts";
+import { GIFT_CATEGORIES } from "@/mock/gifts";
 import { apiFetch, mapBackendProduct, type BackendProduct } from "@/lib/api/client";
 import { useCart } from "@/providers/CartProvider";
 import { useGiftSession } from "@/providers/GiftSessionProvider";
@@ -16,7 +16,7 @@ export function RecommendationsView() {
   const { addToCart } = useCart();
   const { activeRequest, topPicks, submitGiftRequest } = useGiftSession();
   const [category, setCategory] = useState<GiftCategory>("All");
-  const [catalog, setCatalog] = useState<Gift[]>(GIFTS);
+  const [catalog, setCatalog] = useState<Gift[]>([]);
   const [usingLiveApi, setUsingLiveApi] = useState(false);
 
   useEffect(() => {
@@ -89,7 +89,7 @@ export function RecommendationsView() {
           <span className="mt-0.5 text-muted">
             {usingLiveApi
               ? "Live M1 filter + M2 fairness ranking from FastAPI backend."
-              : "Estimated fees are shown before checkout. Start the backend for live M1/M2 ranking."}
+              : "Start the backend to load the live catalog and M1/M2 ranking."}
           </span>
         </div>
       </div>
@@ -102,7 +102,7 @@ export function RecommendationsView() {
           <p className="m-0 text-[12px] text-muted">
             {usingLiveApi
               ? "Ranked across diverse local Olongapo shops"
-              : "Available from sample local shops"}
+              : "Available from local shops in the database"}
           </p>
         </div>
         <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">

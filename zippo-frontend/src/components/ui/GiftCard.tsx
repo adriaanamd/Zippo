@@ -13,7 +13,7 @@ type GiftCardProps = {
 export function GiftCard({ gift, onAdd, rank }: GiftCardProps) {
   return (
     <article className="min-w-0 overflow-hidden rounded-[16px] border border-line bg-white shadow-[0_4px_16px_rgba(50,20,20,0.035)] transition duration-200 hover:-translate-y-[3px] hover:shadow-[0_15px_35px_rgba(80,35,35,0.09)] max-mobile:min-w-[82vw] max-mobile:snap-center">
-      <GiftVisual tone={gift.tone} rank={rank} />
+      <GiftVisual tone={gift.tone} imageUrl={gift.imageUrl} rank={rank} />
       <div className="p-[21px]">
         <div className="text-[10px] font-extrabold uppercase tracking-[0.1em] text-burgundy">
           {gift.shop}

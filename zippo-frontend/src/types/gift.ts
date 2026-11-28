@@ -14,4 +14,5 @@ export type Gift = {
   prep: string;
   leadTimeMinutes?: number;
   tone: string;
+  imageUrl?: string;
 };

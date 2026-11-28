@@ -32,6 +32,7 @@ export type BackendProduct = {
   tier: string;
   is_food: boolean;
   allergen_info: string;
+  image_url?: string | null;
 };
 
 export type RecommendedGiftDTO = {
@@ -48,6 +49,7 @@ export type RecommendedGiftDTO = {
   m1_score: number;
   m2_score: number;
   is_exploration: boolean;
+  image_url?: string | null;
 };
 
 export type GiftRequestResponse = {
@@ -237,6 +239,7 @@ export function mapRecommendedGift(dto: RecommendedGiftDTO): Gift {
     prep: `Ready in ${dto.lead_time_minutes} min`,
     leadTimeMinutes: dto.lead_time_minutes,
     tone: toneForCategory(category),
+    imageUrl: dto.image_url ?? undefined,
   };
 }
 
@@ -256,5 +259,6 @@ export function mapBackendProduct(prod: BackendProduct): Gift {
     prep: `Ready in ${prod.lead_time_minutes} min`,
     leadTimeMinutes: prod.lead_time_minutes,
     tone: toneForCategory(category),
+    imageUrl: prod.image_url ?? undefined,
   };
 }
