@@ -1,0 +1,269 @@
+"""FastAPI inbound HTTP adapter for buyer catalog & vendor portal endpoints."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from zippo.modules.catalog.application.use_cases import CatalogService
+from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor
+from zippo.modules.catalog.infrastructure.repositories import (
+    SqlAlchemyProductRepository,
+    SqlAlchemyVendorDocumentRepository,
+    SqlAlchemyVendorRepository,
+)
+from zippo.modules.identity.domain.models import UserRole
+from zippo.modules.identity.presentation.dependencies import (
+    AuthPrincipal,
+    get_db_session,
+    get_event_bus,
+    require_roles,
+)
+from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
+
+router = APIRouter(prefix="/v1", tags=["catalog"])
+
+
+def get_catalog_service(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+) -> CatalogService:
+    return CatalogService(
+        vendors=SqlAlchemyVendorRepository(session),
+        vendor_docs=SqlAlchemyVendorDocumentRepository(session),
+        products=SqlAlchemyProductRepository(session),
+        clock=SystemClock(),
+        ids=Uuid7Generator(),
+        events=get_event_bus(request),
+    )
+
+
+class VendorCreateRequest(BaseModel):
+    shop_name: str = Field(min_length=2, max_length=255)
+    description: str = ""
+    area: str
+    address_line: str
+    lat: float
+    lng: float
+    hourly_capacity: int = Field(default=6, gt=0)
+    is_local: bool = True
+
+
+class VendorResponse(BaseModel):
+    id: UUID
+    shop_name: str
+    description: str
+    area: str
+    address_line: str
+    lat: float
+    lng: float
+    hourly_capacity: int
+    is_local: bool
+    approval_status: str
+    reliability_score: float
+
+
+class VendorDocumentRequest(BaseModel):
+    doc_type: str
+    file_url: str
+
+
+class ProductCreateRequest(BaseModel):
+    category_name: str
+    name: str
+    description: str = ""
+    price_centavos: int = Field(gt=0)
+    lead_time_minutes: int = Field(ge=0)
+    stock_qty: int = Field(ge=0)
+    tier: ProductTier = ProductTier.STANDARD
+    is_food: bool = False
+    allergen_info: str = ""
+    occasion_tags: list[str] = []
+    recipient_tags: list[str] = []
+    style_tags: list[str] = []
+
+
+class ProductUpdateRequest(BaseModel):
+    price_centavos: int | None = Field(default=None, gt=0)
+    stock_qty: int | None = Field(default=None, ge=0)
+    is_active: bool | None = None
+    lead_time_minutes: int | None = Field(default=None, ge=0)
+
+
+class ProductResponse(BaseModel):
+    id: UUID
+    vendor_id: UUID
+    category_name: str
+    name: str
+    description: str
+    price_centavos: int
+    price_php: float
+    lead_time_minutes: int
+    stock_qty: int
+    tier: ProductTier
+    is_food: bool
+    allergen_info: str
+    occasion_tags: list[str]
+    recipient_tags: list[str]
+    style_tags: list[str]
+    is_active: bool
+
+
+class CsvImportRequest(BaseModel):
+    csv_text: str
+
+
+def _vendor_to_resp(v: Vendor) -> VendorResponse:
+    return VendorResponse(
+        id=v.id,
+        shop_name=v.shop_name,
+        description=v.description,
+        area=v.area,
+        address_line=v.address_line,
+        lat=v.point.lat,
+        lng=v.point.lng,
+        hourly_capacity=v.hourly_capacity,
+        is_local=v.is_local,
+        approval_status=v.approval_status.value,
+        reliability_score=v.reliability_score,
+    )
+
+
+def _product_to_resp(p: Product) -> ProductResponse:
+    return ProductResponse(
+        id=p.id,
+        vendor_id=p.vendor_id,
+        category_name=p.category_name,
+        name=p.name,
+        description=p.description,
+        price_centavos=p.price.centavos,
+        price_php=p.price.pesos,
+        lead_time_minutes=p.lead_time_minutes,
+        stock_qty=p.stock_qty,
+        tier=p.tier,
+        is_food=p.is_food,
+        allergen_info=p.allergen_info,
+        occasion_tags=p.occasion_tags,
+        recipient_tags=p.recipient_tags,
+        style_tags=p.style_tags,
+        is_active=p.is_active,
+    )
+
+
+@router.get("/vendors/{vendor_id}", response_model=VendorResponse)
+async def get_vendor(
+    vendor_id: UUID,
+    service: CatalogService = Depends(get_catalog_service),
+) -> VendorResponse:
+    return _vendor_to_resp(await service.get_vendor(vendor_id))
+
+
+@router.get("/products/{product_id}", response_model=ProductResponse)
+async def get_product(
+    product_id: UUID,
+    service: CatalogService = Depends(get_catalog_service),
+) -> ProductResponse:
+    return _product_to_resp(await service.get_product(product_id))
+
+
+@router.post("/vendor/profile", response_model=VendorResponse, status_code=201)
+async def register_vendor_profile(
+    payload: VendorCreateRequest,
+    principal: AuthPrincipal = Depends(
+        require_roles(UserRole.VENDOR_OWNER, UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)
+    ),
+    service: CatalogService = Depends(get_catalog_service),
+) -> VendorResponse:
+    vendor = await service.register_vendor(
+        owner_user_id=principal.user_id,
+        shop_name=payload.shop_name,
+        description=payload.description,
+        area=payload.area,
+        address_line=payload.address_line,
+        lat=payload.lat,
+        lng=payload.lng,
+        hourly_capacity=payload.hourly_capacity,
+        is_local=payload.is_local,
+    )
+    return _vendor_to_resp(vendor)
+
+
+@router.post("/vendor/documents", status_code=201)
+async def submit_vendor_document(
+    payload: VendorDocumentRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> dict[str, str]:
+    doc = await service.submit_vendor_document(
+        owner_user_id=principal.user_id,
+        doc_type=payload.doc_type,
+        file_url=payload.file_url,
+    )
+    return {"id": str(doc.id), "status": doc.status.value}
+
+
+@router.get("/vendor/products", response_model=list[ProductResponse])
+async def list_vendor_products(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[ProductResponse]:
+    items = await service.list_vendor_products(owner_user_id=principal.user_id)
+    return [_product_to_resp(p) for p in items]
+
+
+@router.post("/vendor/products", response_model=ProductResponse, status_code=201)
+async def create_vendor_product(
+    payload: ProductCreateRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> ProductResponse:
+    product = await service.create_product(
+        owner_user_id=principal.user_id,
+        category_name=payload.category_name,
+        name=payload.name,
+        description=payload.description,
+        price_centavos=payload.price_centavos,
+        lead_time_minutes=payload.lead_time_minutes,
+        stock_qty=payload.stock_qty,
+        tier=payload.tier,
+        is_food=payload.is_food,
+        allergen_info=payload.allergen_info,
+        occasion_tags=payload.occasion_tags,
+        recipient_tags=payload.recipient_tags,
+        style_tags=payload.style_tags,
+    )
+    return _product_to_resp(product)
+
+
+@router.patch("/vendor/products/{product_id}", response_model=ProductResponse)
+async def update_vendor_product(
+    product_id: UUID,
+    payload: ProductUpdateRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> ProductResponse:
+    product = await service.update_product(
+        owner_user_id=principal.user_id,
+        product_id=product_id,
+        price_centavos=payload.price_centavos,
+        stock_qty=payload.stock_qty,
+        is_active=payload.is_active,
+        lead_time_minutes=payload.lead_time_minutes,
+    )
+    return _product_to_resp(product)
+
+
+@router.post("/vendor/products/import", status_code=201)
+async def import_vendor_products_csv(
+    payload: CsvImportRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> dict[str, int]:
+    res = await service.import_products_csv(
+        owner_user_id=principal.user_id,
+        csv_text=payload.csv_text,
+    )
+    return {"imported_count": res.imported_count}
