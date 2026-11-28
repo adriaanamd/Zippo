@@ -3,6 +3,18 @@
 import { useState } from "react";
 import { GIFTS } from "@/mock/gifts";
 import { peso } from "@/lib/format/currency";
+import {
+  buttonClass,
+  drawerActionsClass,
+  drawerClass,
+  eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
+  segmentedButtonClass,
+  segmentedGroupClass,
+  workspaceToolbarClass,
+} from "@/lib/styles/primitives";
+import { GiftVisual } from "@/components/ui/GiftVisual";
 
 type VendorProductsTabProps = {
   added: boolean;
@@ -30,73 +42,83 @@ export function VendorProductsTab({ added, onSaveProduct }: VendorProductsTabPro
 
   return (
     <>
-      <div className="workspace-toolbar">
-        <div className="segmented">
-          <button className="active">Active 12</button>
-          <button>Out of stock 2</button>
-          <button>Archived 4</button>
+      <div className={workspaceToolbarClass}>
+        <div className={segmentedGroupClass}>
+          <button className={segmentedButtonClass(true)}>Active 12</button>
+          <button className={segmentedButtonClass(false)}>Out of stock 2</button>
+          <button className={segmentedButtonClass(false)}>Archived 4</button>
         </div>
-        <button className="button" onClick={() => setEditing(true)}>
+        <button className={buttonClass()} onClick={() => setEditing(true)}>
           Add product
         </button>
       </div>
-      <div className="product-admin-grid">
+      <div className="grid grid-cols-3 gap-[13px] max-tablet:grid-cols-2 max-mobile:grid-cols-2">
         {products.map((product) => (
-          <article className="product-admin-card" key={product.id}>
-            <div className={`product-thumb ${product.tone}`}>
-              <div className="gift-shape">
-                <span />
-              </div>
+          <article
+            className="relative overflow-hidden rounded-[11px] border border-line bg-white"
+            key={product.id}
+          >
+            <GiftVisual tone={product.tone} variant="thumb" />
+            <div className="p-[15px]">
+              <span className="text-[7px] font-extrabold uppercase text-burgundy">
+                {product.category}
+              </span>
+              <h3 className="my-[5px] text-[12px]">{product.name}</h3>
+              <p className="mb-2 text-[8px] text-muted">{product.prep} · In stock</p>
+              <strong className="text-[13px]">{peso(product.price)}</strong>
             </div>
-            <div>
-              <span>{product.category}</span>
-              <h3>{product.name}</h3>
-              <p>{product.prep} · In stock</p>
-              <strong>{peso(product.price)}</strong>
-            </div>
-            <button onClick={() => setEditing(true)}>Edit</button>
+            <button
+              className="absolute bottom-2.5 right-2.5 rounded-[6px] border-0 bg-rose px-2 py-1.5 text-[8px] font-bold text-burgundy"
+              onClick={() => setEditing(true)}
+            >
+              Edit
+            </button>
           </article>
         ))}
       </div>
       {editing && (
-        <div className="action-drawer product-drawer">
-          <div>
-            <span className="eyebrow">{added ? "Edit" : "New"} catalog item</span>
-            <h2>Product details</h2>
-            <div className="drawer-form">
-              <label className="field-label">
+        <div className={drawerClass}>
+          <div className="relative z-[1]">
+            <span className={eyebrowClass()}>{added ? "Edit" : "New"} catalog item</span>
+            <h2 className="font-serif text-[30px] font-normal">Product details</h2>
+            <div className="grid grid-cols-2 gap-x-3 max-mobile:grid-cols-1">
+              <label className={fieldLabelClass}>
                 Product name
                 <input
+                  className={fieldInputClass}
                   defaultValue={added ? "Birthday Bento Box" : ""}
                   placeholder="e.g. Birthday Bento Box"
                 />
               </label>
-              <label className="field-label">
+              <label className={fieldLabelClass}>
                 Price
-                <input type="number" defaultValue={450} />
+                <input className={fieldInputClass} type="number" defaultValue={450} />
               </label>
-              <label className="field-label">
+              <label className={fieldLabelClass}>
                 Preparation time
-                <select>
+                <select className={fieldInputClass}>
                   <option>90 minutes</option>
                   <option>2 hours</option>
                 </select>
               </label>
-              <label className="field-label">
+              <label className={fieldLabelClass}>
                 Availability
-                <select>
+                <select className={fieldInputClass}>
                   <option>In stock</option>
                   <option>Out of stock</option>
                 </select>
               </label>
             </div>
           </div>
-          <div className="drawer-actions">
-            <button className="button secondary" onClick={() => setEditing(false)}>
+          <div className={drawerActionsClass}>
+            <button
+              className={buttonClass({ variant: "secondary" })}
+              onClick={() => setEditing(false)}
+            >
               Cancel
             </button>
             <button
-              className="button"
+              className={buttonClass()}
               onClick={() => {
                 onSaveProduct();
                 setEditing(false);

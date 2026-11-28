@@ -2,46 +2,58 @@
 
 import { useState } from "react";
 import { VENDOR_ALERT_PREFERENCES } from "@/mock/vendor";
+import {
+  buttonClass,
+  dataCardClass,
+  eyebrowClass,
+  preferenceRowClass,
+  settingsLayoutClass,
+} from "@/lib/styles/primitives";
+import { StatusPill } from "@/components/ui/StatusPill";
 
 export function VendorSettingsTab() {
   const [saved, setSaved] = useState(false);
 
   return (
-    <div className="settings-layout">
-      <section className="data-card">
-        <span className="eyebrow">Notifications</span>
-        <h2>Order alerts</h2>
+    <div className={settingsLayoutClass}>
+      <section className={dataCardClass}>
+        <span className={eyebrowClass()}>Notifications</span>
+        <h2 className="mb-[7px] text-[23px]">Order alerts</h2>
         {VENDOR_ALERT_PREFERENCES.map((item) => (
-          <label className="preference-row" key={item}>
-            <span>
+          <label className={preferenceRowClass} key={item}>
+            <span className="flex flex-col">
               {item}
-              <small>Push and web notification</small>
+              <small className="mt-[3px] text-[7px] text-muted">Push and web notification</small>
             </span>
             <input type="checkbox" defaultChecked />
           </label>
         ))}
-        <button className="button" onClick={() => setSaved(true)}>
+        <button className={buttonClass({ className: "mt-4" })} onClick={() => setSaved(true)}>
           {saved ? "Preferences saved" : "Save preferences"}
         </button>
       </section>
-      <aside className="data-card">
-        <span className="eyebrow">Staff access</span>
-        <h2>Team members</h2>
-        <div className="session-row">
-          <div>
+      <aside className={dataCardClass}>
+        <span className={eyebrowClass()}>Staff access</span>
+        <h2 className="mb-[7px] text-[23px]">Team members</h2>
+        <div className="mb-3 flex items-center justify-between border-b border-line py-[13px]">
+          <div className="flex flex-col text-[9px]">
             <strong>Mila Ramos</strong>
-            <small>Owner · Full access</small>
+            <small className="mt-[3px] text-[7px] text-muted">Owner · Full access</small>
           </div>
-          <span className="status-pill">Active</span>
+          <StatusPill>Active</StatusPill>
         </div>
-        <div className="session-row">
-          <div>
+        <div className="mb-3 flex items-center justify-between border-b border-line py-[13px]">
+          <div className="flex flex-col text-[9px]">
             <strong>Joana M.</strong>
-            <small>Staff · Orders only</small>
+            <small className="mt-[3px] text-[7px] text-muted">Staff · Orders only</small>
           </div>
-          <button>Edit</button>
+          <button className="border-0 bg-transparent text-[8px] font-bold text-burgundy">
+            Edit
+          </button>
         </div>
-        <button className="button secondary full">Invite staff member</button>
+        <button className={buttonClass({ variant: "secondary", full: true })}>
+          Invite staff member
+        </button>
       </aside>
     </div>
   );
