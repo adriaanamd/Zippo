@@ -149,7 +149,11 @@ class ContentRecommender:
             )
 
         scored.sort(
-            key=lambda r: (-r.m2_score, r.candidate.product.price.centavos, str(r.candidate.product.id))
+            key=lambda r: (
+                -r.m2_score,
+                r.candidate.product.price.centavos,
+                str(r.candidate.product.id),
+            )
         )
 
         selected = self._apply_diversity(scored, k=3)
@@ -193,13 +197,12 @@ class ContentRecommender:
                 cats = {c.candidate.product.category_name for c in chosen}
                 new_vendor = item.candidate.vendor.id not in vendors
                 new_cat = item.candidate.product.category_name not in cats
-                if pass_mode == "both" and new_vendor and new_cat:
-                    chosen.append(item)
-                    chosen_ids.add(pid)
-                elif pass_mode == "vendor_or_cat" and (new_vendor or new_cat):
-                    chosen.append(item)
-                    chosen_ids.add(pid)
-                elif pass_mode == "any":
+                accepted = (
+                    (pass_mode == "both" and new_vendor and new_cat)
+                    or (pass_mode == "vendor_or_cat" and (new_vendor or new_cat))
+                    or pass_mode == "any"
+                )
+                if accepted:
                     chosen.append(item)
                     chosen_ids.add(pid)
         return chosen
