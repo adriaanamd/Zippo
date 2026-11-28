@@ -1,24 +1,36 @@
 import { ADMIN_INTELLIGENCE_MODULES } from "@/mock/admin";
+import { buttonClass, dataCardClass, eyebrowClass } from "@/lib/styles/primitives";
 
 export function IntelligenceBoardTab() {
   return (
-    <div className="intel-grid">
+    <div className="grid grid-cols-3 gap-[18px] max-tablet:grid-cols-1">
       {ADMIN_INTELLIGENCE_MODULES.map((mod) => (
-        <section className="data-card" key={mod.code}>
-          <span className="module-number">{mod.code}</span>
-          <span className="eyebrow">Version 1.4 demo</span>
-          <h2>{mod.title}</h2>
-          <div className="big-number">{mod.value}</div>
-          <p>{mod.note}</p>
-          <div className="metric-line">
+        <section className={dataCardClass} key={mod.code}>
+          <span className="float-right grid h-[38px] w-[38px] place-items-center rounded-[9px] bg-rose font-extrabold text-burgundy">
+            {mod.code}
+          </span>
+          <span className={eyebrowClass()}>Version 1.4 demo</span>
+          <h2 className="mb-[7px] text-[23px]">{mod.title}</h2>
+          <div className="my-5 font-serif text-[35px] text-burgundy">{mod.value}</div>
+          <p className="mb-3 text-[10px] text-muted">{mod.note}</p>
+          <div className="flex justify-between border-t border-line py-3 text-[9px]">
             <span>Last run latency</span>
             <strong>{mod.latency}</strong>
           </div>
-          <div className="metric-line">
+          <div className="flex justify-between border-t border-line py-3 text-[9px]">
             <span>Budget violations</span>
-            <strong className="green">0</strong>
+            <strong className="text-forest">0</strong>
           </div>
-          <button className="button secondary full">Inspect latest run</button>
+          <button
+            className={buttonClass({
+              variant: "secondary",
+              full: true,
+              size: "xs",
+              className: "mt-3",
+            })}
+          >
+            Inspect latest run
+          </button>
         </section>
       ))}
     </div>

@@ -1,6 +1,14 @@
 import type { StatMetric } from "@/types/vendor";
 import { ADMIN_LEDGER_ENTRIES } from "@/mock/admin";
+import {
+  cardHeadingClass,
+  dataCardClass,
+  eyebrowClass,
+  tableHeadClass,
+  tableRowClass,
+} from "@/lib/styles/primitives";
 import { StatCard } from "@/components/ui/StatCard";
+import { StatusPill } from "@/components/ui/StatusPill";
 
 const CASH_STATS: StatMetric[] = [
   { label: "Collected today", value: "₱31,480", note: "28 collections" },
@@ -9,23 +17,25 @@ const CASH_STATS: StatMetric[] = [
   { label: "Variance", value: "₱0", note: "Ledger balanced" },
 ];
 
+const LEDGER_COLS = "grid-cols-[110px_1fr_1.2fr_1fr_1fr_80px] gap-2.5 max-mobile:min-w-[650px]";
+
 export function CashBoardTab() {
   return (
     <>
-      <div className="stat-grid admin">
+      <div className="mb-[18px] grid grid-cols-4 gap-[13px] max-mobile:grid-cols-2">
         {CASH_STATS.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
+          <StatCard key={stat.label} compact {...stat} />
         ))}
       </div>
-      <section className="data-card orders-table">
-        <div className="card-heading">
+      <section className={`${dataCardClass} mt-[18px] max-mobile:overflow-x-auto`}>
+        <div className={`${cardHeadingClass} items-center`}>
           <div>
-            <span className="eyebrow">Read-only display</span>
-            <h2>Double-entry ledger</h2>
+            <span className={eyebrowClass()}>Read-only display</span>
+            <h2 className="m-0 text-[23px]">Double-entry ledger</h2>
           </div>
-          <span className="status-pill">Demo only</span>
+          <StatusPill>Demo only</StatusPill>
         </div>
-        <div className="table-head">
+        <div className={`${tableHeadClass} ${LEDGER_COLS}`}>
           <span>Entry</span>
           <span>Account</span>
           <span>Reference</span>
@@ -34,7 +44,7 @@ export function CashBoardTab() {
           <span>Status</span>
         </div>
         {ADMIN_LEDGER_ENTRIES.map((entry) => (
-          <div className="table-row six" key={entry.id}>
+          <div className={`${tableRowClass} ${LEDGER_COLS}`} key={entry.id}>
             <strong>{entry.id}</strong>
             <span>{entry.account}</span>
             <span>{entry.reference}</span>

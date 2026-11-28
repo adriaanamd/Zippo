@@ -2,6 +2,18 @@
 
 import { useState } from "react";
 import { ADMIN_CUSTOMERS } from "@/mock/admin";
+import {
+  cardHeadingClass,
+  dataCardClass,
+  eyebrowClass,
+  responsiveTableClass,
+  rowActionClass,
+  searchInputClass,
+  tableHeadClass,
+  tableRowClass,
+} from "@/lib/styles/primitives";
+
+const CUSTOMER_COLS = "min-w-[720px] grid-cols-[1.2fr_0.8fr_1fr_0.7fr_0.9fr_0.5fr]";
 
 export function AdminCustomersTab() {
   const [blocked, setBlocked] = useState<string[]>([]);
@@ -13,16 +25,16 @@ export function AdminCustomersTab() {
   };
 
   return (
-    <section className="data-card">
-      <div className="card-heading">
+    <section className={dataCardClass}>
+      <div className={cardHeadingClass}>
         <div>
-          <span className="eyebrow">COD support</span>
-          <h2>Customer accounts</h2>
+          <span className={eyebrowClass()}>COD support</span>
+          <h2 className="m-0 text-[23px]">Customer accounts</h2>
         </div>
-        <input className="search-input" placeholder="Search customer…" />
+        <input className={searchInputClass} placeholder="Search customer…" />
       </div>
-      <div className="responsive-table">
-        <div className="table-head vendor-review-cols">
+      <div className={responsiveTableClass}>
+        <div className={`${tableHeadClass} ${CUSTOMER_COLS}`}>
           <span>Customer</span>
           <span>Verified phone</span>
           <span>History</span>
@@ -31,13 +43,13 @@ export function AdminCustomersTab() {
           <span />
         </div>
         {ADMIN_CUSTOMERS.map((customer) => (
-          <div className="table-row vendor-review-cols" key={customer.name}>
+          <div className={`${tableRowClass} ${CUSTOMER_COLS}`} key={customer.name}>
             <strong>{customer.name}</strong>
             <span>{customer.phone}</span>
             <span>{customer.history}</span>
             <span>{customer.codRecord}</span>
             <strong>{customer.limit}</strong>
-            <button className="row-action" onClick={() => toggleBlocked(customer.name)}>
+            <button className={rowActionClass} onClick={() => toggleBlocked(customer.name)}>
               {blocked.includes(customer.name) ? "Unblock" : "Review"}
             </button>
           </div>
