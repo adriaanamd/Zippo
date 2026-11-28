@@ -164,6 +164,67 @@ async def update_feature_flag(
     return {"key": flag.key, "enabled": flag.enabled}
 
 
+@router.get("/overview")
+async def get_admin_overview(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, object]:
+    metrics = await service.get_metrics_dashboard()
+    orders = await service._orders.list_all()
+    vendors = await service._vendors.list_all()
+    riders = await service._riders.list_all()
+    zones = await service._dispatch.list_zones()
+    configs = await service._configs.list_versions()
+    audits = await service._audit.list_recent(limit=25)
+    return {
+        "metrics": metrics,
+        "orders": [
+            {
+                "id": str(o.id),
+                "order_code": o.order_code,
+                "status": o.status.value,
+                "total_centavos": o.total.centavos,
+                "recipient_name": o.recipient_name,
+            }
+            for o in orders[:20]
+        ],
+        "vendors": [
+            {
+                "id": str(v.id),
+                "shop_name": v.shop_name,
+                "area": v.area,
+                "approval_status": v.approval_status.value,
+            }
+            for v in vendors
+        ],
+        "riders": [
+            {
+                "id": str(r.id),
+                "full_name": r.full_name,
+                "verification_status": r.verification_status.value,
+            }
+            for r in riders
+        ],
+        "zones": [
+            {"id": str(z.id), "name": z.name, "base_fee_centavos": z.base_fee.centavos}
+            for z in zones
+        ],
+        "config_versions": [
+            {"version_tag": c.version_tag, "payload": c.payload} for c in configs
+        ],
+        "audit_logs": [
+            {
+                "id": str(e.id),
+                "action": e.action,
+                "target_type": e.target_type,
+                "target_id": e.target_id,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in audits
+        ],
+    }
+
+
 @router.get("/metrics")
 async def get_metrics_dashboard(
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),

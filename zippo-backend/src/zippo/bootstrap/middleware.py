@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hmac
 import logging
 import time
 from collections.abc import Awaitable, Callable
 
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
@@ -13,6 +15,41 @@ from starlette.responses import Response
 from zippo.shared.domain.value_objects import uuid7
 
 logger = logging.getLogger("zippo.http")
+
+
+class ApiKeyMiddleware(BaseHTTPMiddleware):
+    """Require X-API-Key (or ?api_key= for SSE) on /v1/* routes when enabled."""
+
+    def __init__(self, app: object, *, api_key: str, enabled: bool = True) -> None:
+        super().__init__(app)  # type: ignore[arg-type]
+        self._api_key = api_key
+        self._enabled = enabled
+
+    async def dispatch(
+        self,
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        if not self._enabled or not request.url.path.startswith("/v1"):
+            return await call_next(request)
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
+        provided = request.headers.get("X-API-Key") or request.query_params.get("api_key") or ""
+        if not provided or not hmac.compare_digest(provided, self._api_key):
+            request_id = getattr(request.state, "request_id", None)
+            return JSONResponse(
+                status_code=401,
+                content={
+                    "error": {
+                        "code": "invalid_api_key",
+                        "message": "Missing or invalid X-API-Key",
+                        "request_id": request_id,
+                        "details": {},
+                    }
+                },
+            )
+        return await call_next(request)
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):

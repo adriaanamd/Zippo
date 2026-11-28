@@ -40,6 +40,18 @@ class RefreshRequest(BaseModel):
     device_label: str = "web"
 
 
+class DemoLoginRequest(BaseModel):
+    role: str = "buyer"
+
+
+DEMO_EMAIL_BY_ROLE: dict[str, str] = {
+    "buyer": "mika@zippo.local",
+    "vendor": "vendor1@zippo.local",
+    "rider": "rider1@zippo.local",
+    "admin": "ops@zippo.local",
+}
+
+
 class UserResponse(BaseModel):
     id: UUID
     email: str
@@ -142,6 +154,27 @@ async def login(
         device_label=payload.device_label,
     )
     return _to_auth_response(tokens, response, secure=request.app.state.settings.cookie_secure)
+
+
+@router.post("/auth/demo-login", response_model=AuthResponse)
+async def demo_login(
+    payload: DemoLoginRequest,
+    request: Request,
+    response: Response,
+    service: IdentityService = Depends(get_identity_service),
+) -> AuthResponse:
+    """Development/staging demo sign-in into seeded accounts (disabled in production)."""
+    settings = request.app.state.settings
+    if settings.app_env == "production":
+        raise NotFoundError("Demo login is disabled in production")
+    email = DEMO_EMAIL_BY_ROLE.get(payload.role.lower())
+    if not email:
+        raise NotFoundError("Unknown demo role")
+    user = await service._users.get_by_email(email)
+    if user is None:
+        raise NotFoundError("Demo account is not seeded yet")
+    tokens = await service._issue_session(user, device_label="demo-web")
+    return _to_auth_response(tokens, response, secure=settings.cookie_secure)
 
 
 @router.post("/auth/refresh", response_model=AuthResponse)

@@ -96,6 +96,9 @@ class ProductUpdateRequest(BaseModel):
 class ProductResponse(BaseModel):
     id: UUID
     vendor_id: UUID
+    shop_name: str = ""
+    vendor_lat: float | None = None
+    vendor_lng: float | None = None
     category_name: str
     name: str
     description: str
@@ -132,10 +135,13 @@ def _vendor_to_resp(v: Vendor) -> VendorResponse:
     )
 
 
-def _product_to_resp(p: Product) -> ProductResponse:
+def _product_to_resp(p: Product, vendor: Vendor | None = None) -> ProductResponse:
     return ProductResponse(
         id=p.id,
         vendor_id=p.vendor_id,
+        shop_name=vendor.shop_name if vendor else "",
+        vendor_lat=vendor.point.lat if vendor else None,
+        vendor_lng=vendor.point.lng if vendor else None,
         category_name=p.category_name,
         name=p.name,
         description=p.description,
@@ -153,6 +159,25 @@ def _product_to_resp(p: Product) -> ProductResponse:
     )
 
 
+@router.get("/products", response_model=list[ProductResponse])
+async def list_public_products(
+    category: str | None = None,
+    budget_max_centavos: int = 10_000_000,
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[ProductResponse]:
+    products = await service._products.list_active_within_budget(
+        budget_max_centavos=budget_max_centavos
+    )
+    vendors = {v.id: v for v in await service._vendors.list_all()}
+    cat_norm = category.strip().lower() if category and category != "All" else None
+    filtered = [
+        p
+        for p in products
+        if not cat_norm or p.category_name.strip().lower() == cat_norm
+    ]
+    return [_product_to_resp(p, vendors.get(p.vendor_id)) for p in filtered]
+
+
 @router.get("/vendors/{vendor_id}", response_model=VendorResponse)
 async def get_vendor(
     vendor_id: UUID,
@@ -167,6 +192,17 @@ async def get_product(
     service: CatalogService = Depends(get_catalog_service),
 ) -> ProductResponse:
     return _product_to_resp(await service.get_product(product_id))
+
+
+@router.get("/vendor/profile", response_model=VendorResponse)
+async def get_my_vendor_profile(
+    principal: AuthPrincipal = Depends(
+        require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF, UserRole.OPS_ADMIN)
+    ),
+    service: CatalogService = Depends(get_catalog_service),
+) -> VendorResponse:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    return _vendor_to_resp(vendor)
 
 
 @router.post("/vendor/profile", response_model=VendorResponse, status_code=201)

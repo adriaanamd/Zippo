@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from zippo.bootstrap.errors import register_exception_handlers
 from zippo.bootstrap.health import router as health_router
-from zippo.bootstrap.middleware import RequestContextMiddleware
+from zippo.bootstrap.middleware import ApiKeyMiddleware, RequestContextMiddleware
 from zippo.config import Settings, get_settings
 from zippo.shared.infrastructure.database import build_engine, build_session_factory
 
@@ -19,6 +19,7 @@ def create_app(
     settings: Settings | None = None,
     *,
     routers: list[object] | None = None,
+    enforce_api_key: bool | None = None,
 ) -> FastAPI:
     """Construct the FastAPI modular monolith app."""
     cfg = settings or get_settings()
@@ -41,6 +42,16 @@ def create_app(
     app.state.engine = engine
     app.state.session_factory = session_factory
 
+    api_key_enabled = (
+        enforce_api_key
+        if enforce_api_key is not None
+        else (cfg.require_api_key and cfg.app_env != "test")
+    )
+    app.add_middleware(
+        ApiKeyMiddleware,
+        api_key=cfg.api_key,
+        enabled=api_key_enabled,
+    )
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
         CORSMiddleware,

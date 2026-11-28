@@ -185,6 +185,15 @@ async def create_cod_order(
     return _to_order_resp(order)
 
 
+@router.get("/orders", response_model=list[OrderResponse])
+async def list_my_orders(
+    principal: AuthPrincipal = Depends(get_current_principal),
+    service: OrderService = Depends(get_order_service),
+) -> list[OrderResponse]:
+    orders = await service._orders.list_by_buyer(principal.user_id)
+    return [_to_order_resp(o) for o in orders]
+
+
 @router.get("/orders/{order_id}", response_model=OrderResponse)
 async def get_order(
     order_id: UUID,

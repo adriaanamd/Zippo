@@ -141,6 +141,31 @@ async def post_rider_location(
     return {"ping_id": str(ping.id), "recorded_at": ping.recorded_at.isoformat()}
 
 
+@router.get("/rider/dashboard")
+async def get_rider_dashboard(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> dict[str, object]:
+    rider = await service._require_rider_by_user(principal.user_id)
+    shift = await service._shifts.get_active_shift(rider.id)
+    offers = await service._offers.list_pending_for_rider(rider.id)
+    assignments = await service._assignments.list_active_for_rider(rider.id)
+    return {
+        "rider_id": str(rider.id),
+        "full_name": rider.full_name,
+        "verification_status": rider.verification_status.value,
+        "online": shift is not None,
+        "pending_offers": [
+            {"id": str(o.id), "order_id": str(o.order_id), "status": o.status.value}
+            for o in offers
+        ],
+        "active_assignments": [
+            {"id": str(a.id), "order_id": str(a.order_id), "status": a.status.value}
+            for a in assignments
+        ],
+    }
+
+
 @router.get("/rider/offers", response_model=list[OfferResponse])
 async def list_pending_offers(
     principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),

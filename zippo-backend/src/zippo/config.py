@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     enable_postgres_rls: bool = True
 
     # Auth & sessions (PRD 7.1)
+    api_key: str = Field(default="zippo-dev-api-key")
+    require_api_key: bool = True
     jwt_secret_key: str = Field(default="dev-only-change-me-in-production-32bytes!")
     jwt_algorithm: str = "HS256"
     access_token_ttl_seconds: int = 900  # 15 min
