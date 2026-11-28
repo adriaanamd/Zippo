@@ -1,5 +1,6 @@
 "use client";
 
+import { buttonClass, eyebrowClass, plainLinkClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 
 type OtpVerificationViewProps = {
@@ -9,29 +10,40 @@ type OtpVerificationViewProps = {
 
 export function OtpVerificationView({ onBack, onVerify }: OtpVerificationViewProps) {
   return (
-    <section className="auth-panel">
-      <button className="auth-back" onClick={onBack}>
+    <section className="relative grid min-h-screen items-center overflow-y-auto px-[clamp(30px,7vw,110px)] pb-[55px] pt-8 max-mobile:items-start max-mobile:px-5 max-mobile:pb-[35px] max-mobile:pt-[75px]">
+      <button
+        className="absolute left-[34px] top-7 border-0 bg-transparent text-[10px] font-semibold text-muted max-mobile:left-[17px] max-mobile:top-[22px]"
+        onClick={onBack}
+      >
         ← Back
       </button>
-      <div className="auth-form-wrap">
-        <span className="auth-icon">
+      <div className="mx-auto mt-[55px] w-full max-w-[500px] max-mobile:mt-0">
+        <span className="mb-[25px] grid h-[58px] w-[58px] place-items-center rounded-full bg-rose text-burgundy [&_svg]:h-[25px] [&_svg]:w-[25px]">
           <CheckIcon />
         </span>
-        <span className="eyebrow">Phone verification</span>
-        <h1>Check your mobile</h1>
-        <p>
+        <span className={eyebrowClass()}>Phone verification</span>
+        <h1 className="mb-2.5 font-serif text-[42px] font-normal leading-[1.06] tracking-[-0.025em] max-mobile:text-[36px]">
+          Check your mobile
+        </h1>
+        <p className="text-[11px] leading-[1.6] text-muted">
           Enter the six-digit demo code sent to your phone. Verification is simulated in this
           frontend.
         </p>
-        <div className="otp-row">
+        <div className="mb-[22px] mt-[30px] grid grid-cols-6 gap-2 max-mobile:gap-[5px]">
           {[0, 1, 2, 3, 4, 5].map((i) => (
-            <input key={i} inputMode="numeric" maxLength={1} aria-label={`Digit ${i + 1}`} />
+            <input
+              className="h-[53px] w-full min-w-0 rounded-[9px] border border-line text-center text-[19px] font-bold max-mobile:h-12"
+              key={i}
+              inputMode="numeric"
+              maxLength={1}
+              aria-label={`Digit ${i + 1}`}
+            />
           ))}
         </div>
-        <button className="button full" onClick={onVerify}>
+        <button className={buttonClass({ full: true })} onClick={onVerify}>
           Verify and continue
         </button>
-        <button className="plain-link auth-center">Resend demo code</button>
+        <button className={`${plainLinkClass} mx-auto mt-[15px] block`}>Resend demo code</button>
       </div>
     </section>
   );
