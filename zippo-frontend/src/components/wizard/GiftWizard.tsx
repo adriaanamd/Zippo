@@ -3,6 +3,13 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { OCCASION_OPTIONS, RELATIONSHIP_OPTIONS } from "@/mock/wizard";
+import {
+  buttonClass,
+  eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
+  panelClass,
+} from "@/lib/styles/primitives";
 import { ArrowIcon } from "@/components/icons/ArrowIcon";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 import { WizardProgress } from "@/components/wizard/WizardProgress";
@@ -21,24 +28,26 @@ export function GiftWizard() {
   const [slot, setSlot] = useState("2:00–3:00 PM");
 
   return (
-    <div className="wizard-page">
-      <div className="wizard-top">
+    <div className="mx-auto max-w-[1060px] px-7 pb-[100px] pt-[54px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-[35px]">
+      <div className="grid grid-cols-[120px_1fr_150px] items-start text-center max-mobile:grid-cols-1">
         <button
-          className="back-link"
+          className="border-0 bg-transparent text-left text-[12px] text-muted max-mobile:absolute"
           onClick={() => (step > 1 ? setStep(step - 1) : router.push("/"))}
         >
           ← Back
         </button>
         <div>
-          <span className="eyebrow">Thoughtful in a few details</span>
-          <h1>Let’s find the right gift</h1>
+          <span className={eyebrowClass()}>Thoughtful in a few details</span>
+          <h1 className="mb-2 font-serif text-[42px] font-normal max-mobile:text-[34px]">
+            Let’s find the right gift
+          </h1>
         </div>
-        <span className="save-status">
+        <span className="flex items-center justify-end gap-1 text-[10px] text-forest max-mobile:hidden [&_svg]:w-[13px]">
           <CheckIcon /> Saved locally
         </span>
       </div>
       <WizardProgress step={step} />
-      <div className="wizard-card">
+      <div className={panelClass}>
         {step === 1 && (
           <WizardChoiceStep
             title="What’s the occasion?"
@@ -57,9 +66,12 @@ export function GiftWizard() {
               value={relationship}
               onChange={setRelationship}
             />
-            <label className="field-label">
+            <label className={fieldLabelClass}>
               A few interests, if you’d like
-              <input placeholder="e.g. flowers, chocolate, quiet mornings" />
+              <input
+                className={fieldInputClass}
+                placeholder="e.g. flowers, chocolate, quiet mornings"
+              />
             </label>
           </>
         )}
@@ -77,17 +89,20 @@ export function GiftWizard() {
             onEditStep={setStep}
           />
         )}
-        <div className="wizard-actions">
+        <div className="mt-9 flex items-center justify-between border-t border-line pt-[25px] max-mobile:gap-2">
           <button
-            className="button secondary"
+            className={buttonClass({
+              variant: "secondary",
+              className: "max-mobile:p-[11px] max-mobile:text-[10px]",
+            })}
             disabled={step === 1}
             onClick={() => setStep(step - 1)}
           >
             Previous
           </button>
-          <span>Step {step} of 5</span>
+          <span className="text-[9px] text-muted max-mobile:hidden">Step {step} of 5</span>
           <button
-            className="button"
+            className={buttonClass({ className: "max-mobile:p-[11px] max-mobile:text-[10px]" })}
             onClick={() => (step < 5 ? setStep(step + 1) : router.push("/app/recommendations"))}
           >
             {step === 5 ? "Find my gift" : "Continue"} <ArrowIcon />
