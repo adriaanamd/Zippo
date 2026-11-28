@@ -1,0 +1,12 @@
+{
+  "name": "zippo-workspace",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "npm --prefix zippo-frontend run dev",
+    "build": "npm --prefix zippo-frontend run build",
+    "start": "npm --prefix zippo-frontend run start",
+    "typecheck": "npm --prefix zippo-frontend run typecheck",
+    "format": "npm --prefix zippo-frontend run format"
+  }
+}
