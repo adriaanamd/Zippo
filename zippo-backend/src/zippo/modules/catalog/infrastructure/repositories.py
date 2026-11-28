@@ -182,6 +182,7 @@ class SqlAlchemyProductRepository:
                 category_name=product.category_name,
                 name=product.name,
                 description=product.description,
+                image_url=product.image_url,
                 price_centavos=product.price.centavos,
                 lead_time_minutes=product.lead_time_minutes,
                 stock_qty=product.stock_qty,
@@ -200,6 +201,7 @@ class SqlAlchemyProductRepository:
             row.category_name = product.category_name
             row.name = product.name
             row.description = product.description
+            row.image_url = product.image_url
             row.price_centavos = product.price.centavos
             row.lead_time_minutes = product.lead_time_minutes
             row.stock_qty = product.stock_qty
@@ -234,6 +236,7 @@ class SqlAlchemyProductRepository:
             category_name=row.category_name,
             name=row.name,
             description=row.description,
+            image_url=row.image_url,
             price=Money(centavos=row.price_centavos),
             lead_time_minutes=row.lead_time_minutes,
             stock_qty=row.stock_qty,

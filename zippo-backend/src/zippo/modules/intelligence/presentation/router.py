@@ -94,6 +94,7 @@ class RecommendedGiftDTO(BaseModel):
     m1_score: float
     m2_score: float
     is_exploration: bool
+    image_url: str | None = None
 
 
 class GiftRequestResponse(BaseModel):
@@ -163,6 +164,7 @@ async def create_gift_request(
                 m1_score=r.candidate.score,
                 m2_score=r.m2_score,
                 is_exploration=r.is_exploration,
+                image_url=r.candidate.product.image_url,
             )
             for r in out.top_picks
         ],

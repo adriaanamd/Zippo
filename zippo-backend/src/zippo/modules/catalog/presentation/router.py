@@ -84,6 +84,7 @@ class ProductCreateRequest(BaseModel):
     occasion_tags: list[str] = []
     recipient_tags: list[str] = []
     style_tags: list[str] = []
+    image_url: str | None = None
 
 
 class ProductUpdateRequest(BaseModel):
@@ -112,6 +113,7 @@ class ProductResponse(BaseModel):
     occasion_tags: list[str]
     recipient_tags: list[str]
     style_tags: list[str]
+    image_url: str | None
     is_active: bool
 
 
@@ -155,6 +157,7 @@ def _product_to_resp(p: Product, vendor: Vendor | None = None) -> ProductRespons
         occasion_tags=p.occasion_tags,
         recipient_tags=p.recipient_tags,
         style_tags=p.style_tags,
+        image_url=p.image_url,
         is_active=p.is_active,
     )
 
@@ -270,6 +273,7 @@ async def create_vendor_product(
         occasion_tags=payload.occasion_tags,
         recipient_tags=payload.recipient_tags,
         style_tags=payload.style_tags,
+        image_url=payload.image_url,
     )
     return _product_to_resp(product)
 

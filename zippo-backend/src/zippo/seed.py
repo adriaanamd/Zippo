@@ -98,13 +98,31 @@ async def seed_staging_data(session: AsyncSession) -> None:
 
     # Vendors & Products aligned with Olongapo local shops
     vendors_spec = [
-        ("Harbor Blooms", "East Bajac-Bajac", 14.8350, 120.2830),
-        ("Mila's Bakehouse", "West Bajac-Bajac", 14.8320, 120.2810),
-        ("Subic Cacao Co.", "Kalaklan", 14.8410, 120.2730),
-        ("Sunday Studio", "Barretto", 14.8535, 120.2640),
+        ("Harbor Blooms", "East Bajac-Bajac", 14.835, 120.283, "Flowers", "flowers", 8),
+        ("Mila's Bakehouse", "West Bajac-Bajac", 14.832, 120.281, "Cakes", "cakes", 8),
+        ("Subic Cacao Co.", "Kalaklan", 14.841, 120.273, "Chocolates", "chocolates", 8),
+        ("Sunday Studio", "Barretto", 14.8535, 120.264, "Gift Sets", "gift-sets", 8),
+        ("Green Corner Studio", "Magsaysay", 14.837, 120.286, "Gift Sets", "plants", 8),
+        ("The Pantry Cart", "Downtown Olongapo", 14.838, 120.284, "Pastries", "pastries", 8),
+        ("Amber & Wick", "East Tapinac", 14.844, 120.289, "Gift Sets", "gift-sets", 8),
+        ("Seaside Sweets", "Olongapo West", 14.829, 120.274, "Cakes", "cakes", 8),
+        ("Petal & Pine", "Gordon Heights", 14.847, 120.278, "Flowers", "flowers", 8),
+        ("The Little Jar", "East Bajac-Bajac", 14.836, 120.282, "Chocolates", "chocolates", 8),
+        ("Solace Tea & Things", "Barretto", 14.855, 120.262, "Gift Sets", "gift-sets", 7),
+        ("Rosie's Oven", "Sta. Rita", 14.833, 120.287, "Pastries", "pastries", 7),
+        ("Moss & Morning", "New Cabalan", 14.862, 120.275, "Gift Sets", "plants", 7),
+        ("The Celebration Table", "West Bajac-Bajac", 14.831, 120.279, "Cakes", "cakes", 7),
+        ("Cacao Tide", "Kalaklan", 14.842, 120.271, "Chocolates", "chocolates", 7),
+        ("Paper Moon Keepsakes", "Central Olongapo", 14.839, 120.291, "Gift Sets", "gift-sets", 7),
+        ("Isla Blooms", "Old Cabalan", 14.858, 120.286, "Flowers", "flowers", 7),
+        ("Sunroom Bakes", "East Tapinac", 14.845, 120.288, "Pastries", "pastries", 7),
+        ("Kinfolk Plant Bar", "Gordon Heights", 14.849, 120.279, "Gift Sets", "plants", 7),
+        ("Good Day Gifting", "Central Olongapo", 14.840, 120.289, "Gift Sets", "gift-sets", 7),
     ]
+    assert len(vendors_spec) == 20
+    assert sum(spec[-1] for spec in vendors_spec) == 150
     vendor_ids: dict[str, object] = {}
-    for idx, (shop, area, lat, lng) in enumerate(vendors_spec):
+    for idx, (shop, area, lat, lng, _category, _image_key, _item_count) in enumerate(vendors_spec):
         owner_id = uuid7()
         await user_repo.save(
             User(
@@ -136,69 +154,142 @@ async def seed_staging_data(session: AsyncSession) -> None:
         await vendor_repo.save(v)
         vendor_ids[shop] = v.id
 
-    products_spec = [
-        (
-            "Harbor Blooms",
-            "Flowers",
-            "Blush Garden Bouquet",
-            48000,
-            45,
-            ProductTier.STANDARD,
-            False,
-            "",
+    name_parts = {
+        "Flowers": (
+            [
+                "Blush",
+                "Sunset",
+                "Garden",
+                "Rosy",
+                "Meadow",
+                "Coastal",
+                "Petal",
+                "Wild",
+                "Golden",
+                "Soft",
+            ],
+            ["Garden Bouquet", "Rose Posy", "Seasonal Stems"],
         ),
-        (
-            "Mila's Bakehouse",
-            "Cakes",
-            "Celebration Mini Cake",
-            52000,
-            120,
-            ProductTier.STANDARD,
-            True,
-            "Wheat, dairy, eggs",
+        "Cakes": (
+            [
+                "Celebration",
+                "Velvet",
+                "Citrus",
+                "Strawberry",
+                "Caramel",
+                "Vanilla",
+                "Berry",
+                "Cocoa",
+                "Sunshine",
+                "Little",
+            ],
+            ["Mini Cake", "Layer Cake", "Party Cake"],
         ),
-        (
-            "Subic Cacao Co.",
-            "Chocolates",
-            "Cacao Keepsake Box",
-            39500,
-            30,
-            ProductTier.BUDGET,
-            True,
-            "Dairy, tree nuts",
+        "Chocolates": (
+            [
+                "Cacao",
+                "Salted",
+                "Dark",
+                "Golden",
+                "Hazelnut",
+                "Sea Salt",
+                "Truffle",
+                "Malted",
+                "Caramel",
+                "Velvet",
+            ],
+            ["Keepsake Box", "Bonbon Set", "Cacao Tin"],
         ),
-        (
-            "Sunday Studio",
-            "Gift Sets",
-            "Slow Morning Set",
-            78000,
-            60,
-            ProductTier.PREMIUM,
-            False,
-            "",
+        "Gift Sets": (
+            [
+                "Slow Morning",
+                "Soft Landing",
+                "Sunday",
+                "Green Room",
+                "Little Ritual",
+                "Good Energy",
+                "Desk Day",
+                "Homebody",
+                "Fresh Start",
+                "Kindred",
+            ],
+            ["Set", "Care Kit", "Bundle"],
         ),
-        (
-            "Harbor Blooms",
-            "Flowers",
-            "Classic Red Roses",
-            92000,
-            60,
-            ProductTier.PREMIUM,
-            False,
-            "",
+        "Pastries": (
+            [
+                "Butter",
+                "Morning",
+                "Cinnamon",
+                "Honey",
+                "Golden",
+                "Berry",
+                "Coconut",
+                "Classic",
+                "Fresh",
+                "Sunday",
+            ],
+            ["Cookie Tin", "Pastry Box", "Baker's Dozen"],
         ),
-        (
-            "Mila's Bakehouse",
-            "Pastries",
-            "Butter Cookie Tin",
-            26000,
-            15,
-            ProductTier.BUDGET,
-            True,
-            "Wheat, dairy",
-        ),
-    ]
-    for shop, cat, name, price_c, prep, tier, is_food, allergen in products_spec:
+    }
+    price_base = {
+        "Flowers": 420,
+        "Cakes": 480,
+        "Chocolates": 295,
+        "Gift Sets": 580,
+        "Pastries": 220,
+    }
+    legacy_names = {
+        ("Harbor Blooms", 0): "Blush Garden Bouquet",
+        ("Mila's Bakehouse", 0): "Celebration Mini Cake",
+        ("Subic Cacao Co.", 0): "Cacao Keepsake Box",
+        ("Sunday Studio", 0): "Slow Morning Set",
+        ("Harbor Blooms", 1): "Classic Red Roses",
+        ("Mila's Bakehouse", 1): "Butter Cookie Tin",
+    }
+    products_spec: list[tuple[str, str, str, int, int, ProductTier, bool, str, str]] = []
+    for vendor_idx, (
+        shop,
+        _area,
+        _lat,
+        _lng,
+        category,
+        image_key,
+        item_count,
+    ) in enumerate(vendors_spec):
+        adjectives, products = name_parts[category]
+        is_food = category in {"Cakes", "Chocolates", "Pastries"}
+        for item_idx in range(item_count):
+            name = legacy_names.get((shop, item_idx))
+            if name is None:
+                product_idx = item_idx // len(adjectives)
+                name = f"{adjectives[item_idx % len(adjectives)]} {products[product_idx]}"
+            item_category = "Pastries" if name == "Butter Cookie Tin" else category
+            price_php = price_base[item_category] + item_idx * 55 + vendor_idx * 7
+            prep = 30 + (item_idx % 4) * 30
+            tier = (
+                ProductTier.BUDGET
+                if price_php < 400
+                else ProductTier.PREMIUM if price_php > 850 else ProductTier.STANDARD
+            )
+            allergen = (
+                "Contains wheat, dairy, eggs; may contain tree nuts" if is_food else ""
+            )
+            products_spec.append(
+                (
+                    shop,
+                    item_category,
+                    name,
+                    price_php * 100,
+                    prep,
+                    tier,
+                    is_food,
+                    allergen,
+                    image_key,
+                )
+            )
+    assert len(products_spec) == 150
+
+    for shop, cat, name, price_c, prep, tier, is_food, allergen, image_key in products_spec:
         await product_repo.save(
             Product(
                 id=uuid7(),
@@ -206,6 +297,7 @@ async def seed_staging_data(session: AsyncSession) -> None:
                 category_name=cat,
                 name=name,
                 description=f"Curated {cat.lower()} gift from {shop}",
+                image_url=f"/catalog/{image_key}.png",
                 price=Money(centavos=price_c),
                 lead_time_minutes=prep,
                 stock_qty=12,

@@ -98,6 +98,7 @@ class Product:
     occasion_tags: list[str] = field(default_factory=list)
     recipient_tags: list[str] = field(default_factory=list)
     style_tags: list[str] = field(default_factory=list)
+    image_url: str | None = None
     is_active: bool = True
     impression_count: int = 0
     created_at: datetime | None = None

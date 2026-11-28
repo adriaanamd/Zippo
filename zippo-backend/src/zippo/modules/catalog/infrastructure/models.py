@@ -92,6 +92,7 @@ class ProductORM(Base):
     category_name: Mapped[str] = mapped_column(String(64), nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    image_url: Mapped[str | None] = mapped_column(String(512), nullable=True)
     price_centavos: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     lead_time_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
     stock_qty: Mapped[int] = mapped_column(Integer, default=10, nullable=False)

@@ -125,6 +125,7 @@ class CatalogService:
         occasion_tags: list[str] | None = None,
         recipient_tags: list[str] | None = None,
         style_tags: list[str] | None = None,
+        image_url: str | None = None,
     ) -> Product:
         vendor = await self._require_vendor_by_owner(owner_user_id)
         product = Product(
@@ -142,6 +143,7 @@ class CatalogService:
             occasion_tags=occasion_tags or [],
             recipient_tags=recipient_tags or [],
             style_tags=style_tags or [],
+            image_url=image_url,
             created_at=self._clock.now(),
         )
         await self._products.save(product)
@@ -179,6 +181,7 @@ class CatalogService:
             occasion_tags=product.occasion_tags,
             recipient_tags=product.recipient_tags,
             style_tags=product.style_tags,
+            image_url=product.image_url,
             is_active=is_active if is_active is not None else product.is_active,
             impression_count=product.impression_count,
             created_at=product.created_at,
