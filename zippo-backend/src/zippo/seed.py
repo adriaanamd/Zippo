@@ -121,6 +121,26 @@ async def _ensure_role_accounts(
             roles={UserRole.VENDOR_STAFF},
             now=now,
         ),
+        "vendor_owner": await _ensure_demo_user(
+            repo,
+            hasher,
+            email="vendor1@zippo.local",
+            password=DEMO_PASSWORDS["vendor_owner"],
+            full_name="Harbor Blooms Owner",
+            phone="+639170000100",
+            roles={UserRole.VENDOR_OWNER},
+            now=now,
+        ),
+        "rider": await _ensure_demo_user(
+            repo,
+            hasher,
+            email="rider1@zippo.local",
+            password=DEMO_PASSWORDS["rider"],
+            full_name="Marco Dela Cruz",
+            phone="+639180000200",
+            roles={UserRole.RIDER},
+            now=now,
+        ),
     }
 
 
@@ -187,21 +207,18 @@ async def seed_staging_data(session: AsyncSession) -> None:
     assert len(vendors_spec) == 20
     assert sum(spec[-1] for spec in vendors_spec) == 150
     vendor_ids: dict[str, object] = {}
-    vendor_password_hash = hasher.hash(DEMO_PASSWORDS["vendor_owner"])
     for idx, (shop, area, lat, lng, _category, _image_key, _item_count) in enumerate(vendors_spec):
-        owner_id = uuid7()
-        await user_repo.save(
-            User(
-                id=owner_id,
-                email=f"vendor{idx + 1}@zippo.local",
-                password_hash=vendor_password_hash,
-                full_name=f"{shop} Owner",
-                phone=f"+63917000010{idx}",
-                phone_verified=True,
-                roles={UserRole.VENDOR_OWNER},
-                created_at=now,
-            )
+        owner = await _ensure_demo_user(
+            user_repo,
+            hasher,
+            email=f"vendor{idx + 1}@zippo.local",
+            password=DEMO_PASSWORDS["vendor_owner"],
+            full_name=f"{shop} Owner",
+            phone=f"+63917000010{idx}",
+            roles={UserRole.VENDOR_OWNER},
+            now=now,
         )
+        owner_id = owner.id
         v = Vendor(
             id=uuid7(),
             owner_user_id=owner_id,
@@ -378,22 +395,18 @@ async def seed_staging_data(session: AsyncSession) -> None:
         )
 
     # Verified Online Riders
-    rider_password_hash = hasher.hash(DEMO_PASSWORDS["rider"])
     for idx, r_name in enumerate(["Marco Dela Cruz", "Paolo Reyes"]):
-        uid = uuid7()
-        await user_repo.save(
-            User(
-                id=uid,
-                email=f"rider{idx + 1}@zippo.local",
-                password_hash=rider_password_hash,
-                full_name=r_name,
-                phone=f"+63918000020{idx}",
-                phone_verified=True,
-                roles={UserRole.RIDER},
-                created_at=now,
-            )
+        rider_user = await _ensure_demo_user(
+            user_repo,
+            hasher,
+            email=f"rider{idx + 1}@zippo.local",
+            password=DEMO_PASSWORDS["rider"],
+            full_name=r_name,
+            phone=f"+63918000020{idx}",
+            roles={UserRole.RIDER},
+            now=now,
         )
-        rider = Rider(id=uuid7(), user_id=uid, full_name=r_name)
+        rider = Rider(id=uuid7(), user_id=rider_user.id, full_name=r_name)
         rider.verify()
         await rider_repo.save(rider)
         await shift_repo.save(
