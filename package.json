@@ -4,6 +4,10 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "npm --prefix zippo-frontend run dev",
+    "dev:all": "node scripts/start-app.mjs",
+    "db:up": "docker compose -f zippo-backend/docker-compose.yml up -d --build postgres",
+    "db:down": "docker compose -f zippo-backend/docker-compose.yml stop postgres",
+    "db:logs": "docker compose -f zippo-backend/docker-compose.yml logs -f postgres",
     "build": "npm --prefix zippo-frontend run build",
     "start": "npm --prefix zippo-frontend run start",
     "typecheck": "npm --prefix zippo-frontend run typecheck",
