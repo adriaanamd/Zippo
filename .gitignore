@@ -37,3 +37,10 @@ coverage.xml
 # beside it.
 /.plugins/
 /.opencode-skills/
+
+# Catalog images are supplied as a separate local/deployment asset bundle.
+# Keep them out of normal source commits; the DB seed stores only their URLs.
+/zippo-frontend/public/catalog/*.png
+/zippo-frontend/public/catalog/*.jpg
+/zippo-frontend/public/catalog/*.jpeg
+/zippo-frontend/public/catalog/*.webp

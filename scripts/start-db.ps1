@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Starts only the PostgreSQL (PostGIS + pgvector) database container separately and runs migrations + seed.
+Runs migrations + seed against the locally installed PostgreSQL service.
 #>
 param(
     [switch]$SkipMigrate,
@@ -9,31 +9,15 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$ComposeFile = Join-Path $RepoRoot "zippo-backend\docker-compose.yml"
 $BackendDir = Join-Path $RepoRoot "zippo-backend"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
 $AlembicExe = Join-Path $BackendDir ".venv\Scripts\alembic.exe"
 
-Write-Host "[zippo-db] Starting PostgreSQL (PostGIS + pgvector) container..."
-docker compose -f $ComposeFile up -d --build postgres
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-Write-Host "[zippo-db] Waiting for PostgreSQL healthcheck..."
-for ($i = 0; $i -lt 30; $i++) {
-    $cid = docker compose -f $ComposeFile ps -q postgres
-    if ($cid) {
-        $health = docker inspect --format "{{.State.Health.Status}}" $cid 2>$null
-        if ($health -eq "healthy") {
-            Write-Host "[zippo-db] PostgreSQL is healthy on localhost:5432."
-            break
-        }
-    }
-    Start-Sleep -Seconds 1
-}
-
 if (-not $env:ZIPPO_DATABASE_URL) {
     $env:ZIPPO_DATABASE_URL = "postgresql+psycopg://zippo:zippo@localhost:5432/zippo"
 }
+
+Write-Host "[zippo-db] Using local PostgreSQL at localhost:5432."
 
 if (-not $SkipMigrate -and (Test-Path $AlembicExe)) {
     Write-Host "[zippo-db] Running Alembic migrations..."
@@ -47,7 +31,7 @@ if (-not $SkipMigrate -and (Test-Path $AlembicExe)) {
 }
 
 if (-not $SkipSeed -and (Test-Path $VenvPython)) {
-    Write-Host "[zippo-db] Seeding Olongapo City staging data (idempotent)..."
+    Write-Host "[zippo-db] Seeding catalog directly into PostgreSQL (host-side)..."
     Push-Location $BackendDir
     try {
         & $VenvPython -m zippo.seed
