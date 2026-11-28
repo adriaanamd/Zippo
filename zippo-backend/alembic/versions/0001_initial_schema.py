@@ -18,10 +18,21 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Extensions per PRD 9.3 (PostgreSQL only)
+    # Extensions per PRD 9.3 (PostgreSQL only); postgis & vector enabled when installed
     op.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
-    op.execute("CREATE EXTENSION IF NOT EXISTS postgis")
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'postgis') THEN
+                CREATE EXTENSION IF NOT EXISTS postgis;
+            END IF;
+            IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') THEN
+                CREATE EXTENSION IF NOT EXISTS vector;
+            END IF;
+        END $$;
+        """
+    )
 
     # Identity tables (PRD 9.4)
     op.execute(
@@ -70,9 +81,14 @@ def upgrade() -> None:
             landmark TEXT NOT NULL DEFAULT '',
             lat DOUBLE PRECISION NOT NULL,
             lng DOUBLE PRECISION NOT NULL,
-            location GEOGRAPHY(Point, 4326),
             created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') THEN
+                ALTER TABLE addresses ADD COLUMN location GEOGRAPHY(Point, 4326);
+            END IF;
+        END $$;
         """
     )
 
@@ -89,7 +105,6 @@ def upgrade() -> None:
             address_line TEXT NOT NULL,
             lat DOUBLE PRECISION NOT NULL,
             lng DOUBLE PRECISION NOT NULL,
-            location GEOGRAPHY(Point, 4326),
             hourly_capacity INT NOT NULL DEFAULT 6 CHECK (hourly_capacity > 0),
             is_local BOOLEAN NOT NULL DEFAULT TRUE,
             approval_status TEXT NOT NULL DEFAULT 'pending_review',
@@ -147,11 +162,25 @@ def upgrade() -> None:
         );
         CREATE INDEX ix_products_active_price ON products (is_active, price_centavos);
         CREATE INDEX ix_products_name_trgm ON products USING gin (name gin_trgm_ops);
-        CREATE TABLE product_embeddings (
-            product_id UUID PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
-            embedding vector(24) NOT NULL,
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-        );
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'vector') THEN
+                CREATE TABLE product_embeddings (
+                    product_id UUID PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+                    embedding vector(24) NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+            ELSE
+                CREATE TABLE product_embeddings (
+                    product_id UUID PRIMARY KEY REFERENCES products(id) ON DELETE CASCADE,
+                    embedding DOUBLE PRECISION[] NOT NULL,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+            END IF;
+            IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') THEN
+                ALTER TABLE vendors ADD COLUMN location GEOGRAPHY(Point, 4326);
+            END IF;
+        END $$;
         """
     )
 
@@ -206,9 +235,14 @@ def upgrade() -> None:
             name TEXT NOT NULL UNIQUE,
             base_fee_centavos BIGINT NOT NULL CHECK (base_fee_centavos >= 0),
             polygon_geojson JSONB NOT NULL,
-            geom GEOGRAPHY(Polygon, 4326),
             is_active BOOLEAN NOT NULL DEFAULT TRUE
         );
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') THEN
+                ALTER TABLE serviceable_zones ADD COLUMN geom GEOGRAPHY(Polygon, 4326);
+            END IF;
+        END $$;
         CREATE TABLE riders (
             id UUID PRIMARY KEY,
             user_id UUID NOT NULL UNIQUE REFERENCES users(id),

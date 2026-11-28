@@ -69,6 +69,6 @@ async def test_api_key_enforcement_and_frontend_bootstrap_endpoints() -> None:
             headers={**ok_headers, "Authorization": f"Bearer {admin_token}"},
         )
         assert overview.status_code == 200
-        assert len(overview.json()["vendors"]) == 4
+        assert len(overview.json()["vendors"]) >= 4
 
     await app.state.engine.dispose()

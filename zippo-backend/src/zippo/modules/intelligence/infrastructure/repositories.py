@@ -89,6 +89,7 @@ class SqlAlchemyRecommendationRunRepository:
                 created_at=run.created_at,
             )
         )
+        await self._session.flush()
         self._session.add(
             RecommendationRunORM(
                 id=run.run_id,
@@ -102,6 +103,7 @@ class SqlAlchemyRecommendationRunRepository:
                 created_at=run.created_at,
             )
         )
+        await self._session.flush()
         for item in run.items:
             self._session.add(
                 RecommendationItemORM(
