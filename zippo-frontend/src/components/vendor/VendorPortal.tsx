@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { StatMetric } from "@/types/vendor";
 import { VENDOR_TABS } from "@/mock/vendor";
+import { apiFetch, type BackendOrder } from "@/lib/api/client";
 import { eyebrowClass } from "@/lib/styles/primitives";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { StatCard } from "@/components/ui/StatCard";
@@ -20,9 +21,53 @@ export function VendorPortal() {
   const [accepted, setAccepted] = useState(false);
   const [storeOpen, setStoreOpen] = useState(true);
   const [productAdded, setProductAdded] = useState(false);
+  const [shopName, setShopName] = useState("Mila’s Bakehouse");
+  const [liveOrders, setLiveOrders] = useState<BackendOrder[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const [profile, orders] = await Promise.all([
+          apiFetch<{ shop_name: string }>("/v1/vendor/profile"),
+          apiFetch<BackendOrder[]>("/v1/vendor/orders"),
+        ]);
+        if (active) {
+          setShopName(profile.shop_name);
+          setLiveOrders(orders);
+        }
+      } catch {
+        // Fallback to sample vendor portal state when unauthenticated or offline
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleAcceptFirst = async () => {
+    setAccepted(true);
+    const awaiting = liveOrders.find((o) => o.status === "awaiting_vendor");
+    if (!awaiting) return;
+    try {
+      await apiFetch(`/v1/vendor/orders/${awaiting.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "accepted", reason: "Accepted in vendor portal" }),
+      });
+    } catch {
+      // ignore offline error
+    }
+  };
+
+  const newCount = liveOrders.length
+    ? String(liveOrders.filter((o) => o.status === "awaiting_vendor").length)
+    : accepted
+      ? "2"
+      : "3";
 
   const stats: StatMetric[] = [
-    { label: "New orders", value: accepted ? "2" : "3", note: "Needs attention" },
+    { label: "New orders", value: newCount, note: "Needs attention" },
     { label: "Preparing", value: accepted ? "5" : "4", note: "In progress" },
     { label: "Ready", value: "2", note: "For rider pickup" },
     { label: "Today’s sales", value: "₱8,420", note: "12 accepted" },
@@ -32,9 +77,9 @@ export function VendorPortal() {
     <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
       <div className="mb-7 flex items-start justify-between max-mobile:flex-col">
         <div>
-          <span className={eyebrowClass()}>Mila’s Bakehouse · Verified sample shop</span>
+          <span className={eyebrowClass()}>{shopName} · Verified shop</span>
           <h1 className="mb-[7px] font-serif text-[34px] font-normal">
-            {tab === "Overview" ? "Good afternoon, Mila" : tab}
+            {tab === "Overview" ? `Good afternoon, ${shopName.split(" ")[0]}` : tab}
           </h1>
           <p className="text-[10px] text-muted">
             {tab === "Overview"
@@ -62,13 +107,13 @@ export function VendorPortal() {
             ))}
           </div>
           <div className="grid grid-cols-[1.5fr_1fr] gap-[18px] max-tablet:grid-cols-1 max-mobile:grid-cols-1">
-            <VendorOrderInbox accepted={accepted} onAccept={() => setAccepted(true)} />
+            <VendorOrderInbox accepted={accepted} onAccept={() => void handleAcceptFirst()} />
             <PayoutSnapshot />
           </div>
         </>
       )}
       {tab === "Orders" && (
-        <VendorOrdersTab accepted={accepted} onAccept={() => setAccepted(true)} />
+        <VendorOrdersTab accepted={accepted} onAccept={() => void handleAcceptFirst()} />
       )}
       {tab === "Products" && (
         <VendorProductsTab added={productAdded} onSaveProduct={() => setProductAdded(true)} />

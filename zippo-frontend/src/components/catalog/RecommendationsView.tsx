@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { GiftCategory } from "@/types/gift";
+import type { Gift, GiftCategory } from "@/types/gift";
 import { GIFTS, GIFT_CATEGORIES } from "@/mock/gifts";
+import { apiFetch, mapBackendProduct, type BackendProduct } from "@/lib/api/client";
 import { useCart } from "@/providers/CartProvider";
+import { useGiftSession } from "@/providers/GiftSessionProvider";
 import { buttonClass, eyebrowClass, sectionHeadingClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 import { GiftCard } from "@/components/ui/GiftCard";
@@ -12,8 +14,52 @@ import { GiftCard } from "@/components/ui/GiftCard";
 export function RecommendationsView() {
   const router = useRouter();
   const { addToCart } = useCart();
+  const { activeRequest, topPicks, submitGiftRequest } = useGiftSession();
   const [category, setCategory] = useState<GiftCategory>("All");
-  const filtered = category === "All" ? GIFTS : GIFTS.filter((g) => g.category === category);
+  const [catalog, setCatalog] = useState<Gift[]>(GIFTS);
+  const [usingLiveApi, setUsingLiveApi] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const products = await apiFetch<BackendProduct[]>(
+          `/v1/products?budget_max_centavos=${Math.round(activeRequest.budget * 100)}`,
+        );
+        if (active && products.length > 0) {
+          setCatalog(products.map(mapBackendProduct));
+          setUsingLiveApi(true);
+        }
+        if (active && topPicks.length === 0) {
+          await submitGiftRequest({
+            occasion: activeRequest.occasion,
+            relationship: activeRequest.relationship,
+            budget: activeRequest.budget,
+            area: activeRequest.area,
+            slot: activeRequest.slot,
+          });
+        }
+      } catch {
+        // Keep local fallback catalog if FastAPI is not running
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [
+    activeRequest.area,
+    activeRequest.budget,
+    activeRequest.occasion,
+    activeRequest.relationship,
+    activeRequest.slot,
+    submitGiftRequest,
+    topPicks.length,
+  ]);
+
+  const curatedTop3 = topPicks.length > 0 ? topPicks : catalog.slice(0, 3);
+  const filtered =
+    category === "All" ? catalog : catalog.filter((g) => g.category === category);
 
   return (
     <div>
@@ -23,9 +69,11 @@ export function RecommendationsView() {
           <h1 className="mb-[17px] font-serif text-[52px] font-normal leading-[1.03] tracking-[-0.035em] max-mobile:text-[40px]">
             Three thoughtful picks
             <br />
-            for a close friend
+            for a {activeRequest.relationship.toLowerCase()}
           </h1>
-          <p className="text-[12px] text-[#f3cdd1]">Birthday · Under ₱700 · Olongapo City</p>
+          <p className="text-[12px] text-[#f3cdd1]">
+            {activeRequest.occasion} · Under ₱{activeRequest.budget} · {activeRequest.area}
+          </p>
         </div>
         <button
           className={buttonClass({ variant: "white" })}
@@ -37,10 +85,11 @@ export function RecommendationsView() {
       <div className="relative z-[1] mx-auto -mt-[18px] flex max-w-[1176px] items-center gap-3 rounded-[11px] bg-white px-5 py-4 shadow-[0_8px_28px_rgba(50,20,20,0.13)] max-mobile:m-0 max-mobile:rounded-none [&_svg]:text-forest">
         <CheckIcon />
         <div className="flex flex-col text-[11px]">
-          <strong>Every pick respects your ₱700 product budget.</strong>
+          <strong>Every pick respects your ₱{activeRequest.budget} product budget.</strong>
           <span className="mt-0.5 text-muted">
-            Estimated fees are shown before checkout. Availability and delivery quotes are
-            simulated.
+            {usingLiveApi
+              ? "Live M1 filter + M2 fairness ranking from FastAPI backend."
+              : "Estimated fees are shown before checkout. Start the backend for live M1/M2 ranking."}
           </span>
         </div>
       </div>
@@ -50,10 +99,14 @@ export function RecommendationsView() {
             <span className={eyebrowClass()}>Recommended for your moment</span>
             <h2 className="m-0 font-serif text-[38px] font-normal">Your best matches</h2>
           </div>
-          <p className="m-0 text-[12px] text-muted">Available from different sample local shops</p>
+          <p className="m-0 text-[12px] text-muted">
+            {usingLiveApi
+              ? "Ranked across diverse local Olongapo shops"
+              : "Available from sample local shops"}
+          </p>
         </div>
         <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">
-          {GIFTS.slice(0, 3).map((gift, i) => (
+          {curatedTop3.map((gift, i) => (
             <GiftCard gift={gift} key={gift.id} rank={i + 1} onAdd={addToCart} />
           ))}
         </div>

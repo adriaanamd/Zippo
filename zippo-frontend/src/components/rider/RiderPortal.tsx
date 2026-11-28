@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { RIDER_TABS } from "@/mock/rider";
+import { apiFetch } from "@/lib/api/client";
 import { eyebrowClass } from "@/lib/styles/primitives";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { RiderHomeTab } from "@/components/rider/RiderHomeTab";
@@ -10,26 +11,65 @@ import { RiderCashTab } from "@/components/rider/RiderCashTab";
 import { RiderHistoryTab } from "@/components/rider/RiderHistoryTab";
 import { RiderProfileTab } from "@/components/rider/RiderProfileTab";
 
+type RiderDashboardPayload = {
+  full_name: string;
+  online: boolean;
+  pending_offers: Array<{ id: string; order_id: string }>;
+};
+
 export function RiderPortal() {
   const [tab, setTab] = useState("Home");
   const [online, setOnline] = useState(true);
+  const [riderName, setRiderName] = useState("Marco Dela Cruz");
   const [jobAccepted, setJobAccepted] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const data = await apiFetch<RiderDashboardPayload>("/v1/rider/dashboard");
+        if (active) {
+          setRiderName(data.full_name);
+          setOnline(data.online);
+        }
+      } catch {
+        // Fallback when unauthenticated or offline
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const toggleShift = async () => {
+    const next = !online;
+    setOnline(next);
+    try {
+      await apiFetch("/v1/rider/shift", {
+        method: "POST",
+        body: JSON.stringify({ action: next ? "start" : "end" }),
+      });
+    } catch {
+      // ignore offline error
+    }
+  };
 
   return (
     <PortalShell portal="Rider" nav={RIDER_TABS} mobile active={tab} onNav={setTab}>
       <div className="mx-auto max-w-[700px]">
         <div className="flex justify-between max-mobile:flex-col">
           <div>
-            <span className={eyebrowClass()}>Marco Dela Cruz · Verified rider</span>
+            <span className={eyebrowClass()}>{riderName} · Verified rider</span>
             <h1 className="mb-[5px] font-serif text-[35px] font-normal">
-              {tab === "Home" ? "Ready, Marco?" : tab}
+              {tab === "Home" ? `Ready, ${riderName.split(" ")[0]}?` : tab}
             </h1>
             <p className="text-[10px] text-muted">
               {tab === "Home"
                 ? online
                   ? "You’re online near East Bajac-Bajac."
                   : "Go online when you are ready for offers."
-                : `Your ${tab.toLowerCase()} information and demo activity.`}
+                : `Your ${tab.toLowerCase()} information and activity.`}
             </p>
           </div>
           {tab === "Home" && (
@@ -39,7 +79,7 @@ export function RiderPortal() {
                   ? "border-[#c7dfd0] bg-[#eff8f2] text-forest"
                   : "border-[#ddd] bg-[#f2f2f2] text-muted"
               }`}
-              onClick={() => setOnline(!online)}
+              onClick={() => void toggleShift()}
             >
               <i className={`h-2 w-2 rounded-full ${online ? "bg-forest" : "bg-[#999]"}`} />
               {online ? "Online" : "Offline"}
