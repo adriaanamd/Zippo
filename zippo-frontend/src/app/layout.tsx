@@ -15,7 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <AppProviders>
-          <div className="app">{children}</div>
+          <div className="min-h-screen overflow-x-hidden">{children}</div>
         </AppProviders>
       </body>
     </html>
