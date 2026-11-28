@@ -1,0 +1,36 @@
+"""Catalog & Vendor outbound repository ports."""
+
+from __future__ import annotations
+
+from typing import Protocol
+from uuid import UUID
+
+from zippo.modules.catalog.domain.models import Product, Vendor, VendorDocument
+
+
+class VendorRepository(Protocol):
+    async def get_by_id(self, vendor_id: UUID) -> Vendor | None: ...
+
+    async def get_by_owner(self, owner_user_id: UUID) -> Vendor | None: ...
+
+    async def list_all(self) -> list[Vendor]: ...
+
+    async def save(self, vendor: Vendor) -> None: ...
+
+
+class VendorDocumentRepository(Protocol):
+    async def list_by_vendor(self, vendor_id: UUID) -> list[VendorDocument]: ...
+
+    async def save(self, doc: VendorDocument) -> None: ...
+
+
+class ProductRepository(Protocol):
+    async def get_by_id(self, product_id: UUID) -> Product | None: ...
+
+    async def list_by_vendor(self, vendor_id: UUID) -> list[Product]: ...
+
+    async def list_active_within_budget(self, *, budget_max_centavos: int) -> list[Product]: ...
+
+    async def save(self, product: Product) -> None: ...
+
+    async def increment_impressions(self, product_ids: list[UUID]) -> None: ...
