@@ -1,5 +1,5 @@
-"""ASGI entrypoint for uvicorn."""
+"""ASGI entrypoint for uvicorn serving the complete modular monolith."""
 
-from zippo.bootstrap.app import create_app
+from zippo.bootstrap.container import create_full_app
 
-app = create_app()
+app = create_full_app()
