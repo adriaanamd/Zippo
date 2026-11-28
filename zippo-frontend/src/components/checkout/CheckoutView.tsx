@@ -5,6 +5,13 @@ import { useRouter } from "next/navigation";
 import type { PayerOptionId } from "@/types/order";
 import { PAYER_OPTIONS } from "@/mock/orders";
 import { useCart } from "@/providers/CartProvider";
+import {
+  checkRowClass,
+  eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
+  panelClass,
+} from "@/lib/styles/primitives";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { OrderSummaryCard } from "@/components/ui/OrderSummaryCard";
 import { PayerOptionCard } from "@/components/checkout/PayerOptionCard";
@@ -39,16 +46,20 @@ export function CheckoutView() {
   };
 
   return (
-    <div className="checkout-page">
-      <div className="checkout-head">
-        <span className="eyebrow">Cash on delivery</span>
-        <h1>Delivery and payer details</h1>
-        <p>No card, e-wallet, or bank payment. Choose who will hand the exact cash to the rider.</p>
+    <div className="mx-auto max-w-[1060px] px-7 pb-[100px] pt-[54px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-[35px]">
+      <div className="mx-auto mb-9 max-w-[670px] text-center">
+        <span className={eyebrowClass()}>Cash on delivery</span>
+        <h1 className="mb-2 font-serif text-[42px] font-normal max-mobile:text-[34px]">
+          Delivery and payer details
+        </h1>
+        <p className="text-[12px] leading-[1.7] text-muted">
+          No card, e-wallet, or bank payment. Choose who will hand the exact cash to the rider.
+        </p>
       </div>
-      <div className="checkout-layout">
-        <section className="panel">
-          <h2>Who will pay the rider?</h2>
-          <div className="payer-options">
+      <div className="grid grid-cols-[1fr_330px] items-start gap-[25px] max-mobile:grid-cols-1">
+        <section className={panelClass}>
+          <h2 className="mb-[7px] text-[23px]">Who will pay the rider?</h2>
+          <div className="grid gap-[9px]">
             {PAYER_OPTIONS.map((option) => (
               <PayerOptionCard
                 key={option.id}
@@ -60,22 +71,25 @@ export function CheckoutView() {
               />
             ))}
           </div>
-          <h2 className="subheading">Contact and delivery</h2>
-          <div className="form-grid">
-            <label className="field-label">
+          <h2 className="mb-[7px] mt-[30px] text-[17px]">Contact and delivery</h2>
+          <div className="grid grid-cols-2 gap-x-4 max-mobile:grid-cols-1">
+            <label className={fieldLabelClass}>
               Verified mobile number
-              <input defaultValue="+63 917 ••• 2048" />
+              <input className={fieldInputClass} defaultValue="+63 917 ••• 2048" />
             </label>
-            <label className="field-label">
+            <label className={fieldLabelClass}>
               Recipient name
-              <input defaultValue="Alex Rivera" />
+              <input className={fieldInputClass} defaultValue="Alex Rivera" />
             </label>
-            <label className="field-label full">
+            <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
               Delivery instructions
-              <input placeholder="Gate color, unit, landmark, or contact notes" />
+              <input
+                className={fieldInputClass}
+                placeholder="Gate color, unit, landmark, or contact notes"
+              />
             </label>
           </div>
-          <label className="check-row">
+          <label className={checkRowClass}>
             <input type="checkbox" defaultChecked /> I confirm the order details and agree to the
             COD terms.
           </label>

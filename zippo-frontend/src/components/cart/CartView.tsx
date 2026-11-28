@@ -3,7 +3,16 @@
 import { useRouter } from "next/navigation";
 import { peso } from "@/lib/format/currency";
 import { useCart } from "@/providers/CartProvider";
+import {
+  checkRowClass,
+  eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
+  panelClass,
+  plainLinkClass,
+} from "@/lib/styles/primitives";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { GiftVisual } from "@/components/ui/GiftVisual";
 import { OrderSummaryCard } from "@/components/ui/OrderSummaryCard";
 
 export function CartView() {
@@ -22,35 +31,42 @@ export function CartView() {
   }
 
   return (
-    <div className="checkout-page">
-      <div className="checkout-head">
-        <span className="eyebrow">One-shop cart</span>
-        <h1>Your gift is almost ready</h1>
-        <p>R1 orders contain items from one vendor to keep preparation and delivery reliable.</p>
+    <div className="mx-auto max-w-[1060px] px-7 pb-[100px] pt-[54px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-[35px]">
+      <div className="mx-auto mb-9 max-w-[670px] text-center">
+        <span className={eyebrowClass()}>One-shop cart</span>
+        <h1 className="mb-2 font-serif text-[42px] font-normal max-mobile:text-[34px]">
+          Your gift is almost ready
+        </h1>
+        <p className="text-[12px] leading-[1.7] text-muted">
+          R1 orders contain items from one vendor to keep preparation and delivery reliable.
+        </p>
       </div>
-      <div className="checkout-layout">
-        <section className="panel">
-          <div className="cart-item">
-            <div className={`mini-visual ${cart.tone}`}>
-              <div className="gift-shape">
-                <span />
-              </div>
-            </div>
+      <div className="grid grid-cols-[1fr_330px] items-start gap-[25px] max-mobile:grid-cols-1">
+        <section className={panelClass}>
+          <div className="grid grid-cols-[115px_1fr_auto] items-center gap-5 border-b border-line pb-7 max-mobile:grid-cols-[80px_1fr]">
+            <GiftVisual tone={cart.tone} variant="mini" />
             <div>
-              <span>{cart.shop}</span>
-              <h2>{cart.name}</h2>
-              <p>{cart.prep}</p>
-              <button className="plain-link" onClick={() => router.push("/app/recommendations")}>
+              <span className="text-[9px] font-extrabold uppercase text-burgundy">{cart.shop}</span>
+              <h2 className="my-[5px] text-[23px]">{cart.name}</h2>
+              <p className="m-0 text-[10px] text-muted">{cart.prep}</p>
+              <button
+                className={plainLinkClass}
+                onClick={() => router.push("/app/recommendations")}
+              >
                 Change gift
               </button>
             </div>
-            <strong>{peso(cart.price)}</strong>
+            <strong className="max-mobile:col-start-2">{peso(cart.price)}</strong>
           </div>
-          <label className="field-label">
-            Gift note <small>Optional, max 300 characters</small>
-            <textarea maxLength={300} placeholder="Write a short message for the recipient..." />
+          <label className={fieldLabelClass}>
+            Gift note <small className="font-normal text-muted">Optional, max 300 characters</small>
+            <textarea
+              className={`${fieldInputClass} min-h-[100px]`}
+              maxLength={300}
+              placeholder="Write a short message for the recipient..."
+            />
           </label>
-          <label className="check-row">
+          <label className={checkRowClass}>
             <input type="checkbox" /> Hide my name on the gift card
           </label>
         </section>
