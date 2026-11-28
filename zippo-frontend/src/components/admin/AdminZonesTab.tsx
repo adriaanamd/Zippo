@@ -2,45 +2,57 @@
 
 import { useState } from "react";
 import { ADMIN_ZONES } from "@/mock/admin";
+import {
+  buttonClass,
+  cardHeadingClass,
+  dataCardClass,
+  eyebrowClass,
+} from "@/lib/styles/primitives";
+import { MockMap } from "@/components/ui/MockMap";
+import { StatusPill } from "@/components/ui/StatusPill";
 
 export function AdminZonesTab() {
   const [zone, setZone] = useState("Central Olongapo");
 
   return (
-    <div className="dispatch-layout">
-      <section className="data-card">
-        <div className="card-heading">
+    <div className="grid grid-cols-[1.55fr_0.75fr] gap-[18px] max-tablet:grid-cols-1">
+      <section className={dataCardClass}>
+        <div className={cardHeadingClass}>
           <div>
-            <span className="eyebrow">Mock service map</span>
-            <h2>{zone}</h2>
+            <span className={eyebrowClass()}>Mock service map</span>
+            <h2 className="m-0 text-[23px]">{zone}</h2>
           </div>
-          <span className="status-pill">No real routability</span>
+          <StatusPill>No real routability</StatusPill>
         </div>
-        <div className="map-mock dispatch-map">
-          <div className="zone-shape" />
-          <div className="road one" />
-          <div className="road two" />
-          <span className="map-pin vendor">Z</span>
-          <div className="map-badge">Illustrative service boundary</div>
-        </div>
+        <MockMap
+          variant="dispatch"
+          showZoneShape
+          badge="Illustrative service boundary"
+          pins={[{ label: "Z", className: "left-[25%] top-[35%]" }]}
+        />
       </section>
-      <aside className="data-card">
-        <span className="eyebrow">Zone controls</span>
-        <h2>Fee bands</h2>
-        {ADMIN_ZONES.map((item) => (
-          <button
-            className={`zone-row ${zone === item.name ? "active" : ""}`}
-            onClick={() => setZone(item.name)}
-            key={item.name}
-          >
-            <span>
-              <strong>{item.name}</strong>
-              <small>{item.feeNote}</small>
-            </span>
-            <b>{zone === item.name ? "Selected" : "View"}</b>
-          </button>
-        ))}
-        <button className="button full">Save zone version</button>
+      <aside className={dataCardClass}>
+        <span className={eyebrowClass()}>Zone controls</span>
+        <h2 className="mb-[7px] text-[23px]">Fee bands</h2>
+        {ADMIN_ZONES.map((item) => {
+          const active = zone === item.name;
+          return (
+            <button
+              className={`mb-2 flex w-full items-center justify-between rounded-[8px] border p-3 text-left ${
+                active ? "border-burgundy bg-rose" : "border-line bg-white"
+              }`}
+              onClick={() => setZone(item.name)}
+              key={item.name}
+            >
+              <span className="flex flex-col text-[9px]">
+                <strong>{item.name}</strong>
+                <small className="mt-[3px] text-[7px] text-muted">{item.feeNote}</small>
+              </span>
+              <b className="text-[7px] text-burgundy">{active ? "Selected" : "View"}</b>
+            </button>
+          );
+        })}
+        <button className={buttonClass({ full: true })}>Save zone version</button>
       </aside>
     </div>
   );

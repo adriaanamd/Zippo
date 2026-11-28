@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ORDERS } from "@/mock/orders";
 import { ADMIN_TABS } from "@/mock/admin";
+import { buttonClass, eyebrowClass } from "@/lib/styles/primitives";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { AdminOverviewTab } from "@/components/admin/AdminOverviewTab";
 import { DispatchBoardTab } from "@/components/admin/DispatchBoardTab";
@@ -23,15 +24,19 @@ export function AdminPortal() {
 
   return (
     <PortalShell portal="ZIPPO Ops" nav={ADMIN_TABS} active={tab} onNav={setTab}>
-      <div className="admin-head">
+      <div className="mb-7 flex items-start justify-between max-mobile:flex-col">
         <div>
-          <span className="eyebrow">Operations demo · Mock data</span>
-          <h1>{tab}</h1>
-          <p>Wednesday, Dec 3 · 1:42 PM Asia/Manila</p>
+          <span className={eyebrowClass()}>Operations demo · Mock data</span>
+          <h1 className="mb-[7px] font-serif text-[34px] font-normal">{tab}</h1>
+          <p className="text-[10px] text-muted">Wednesday, Dec 3 · 1:42 PM Asia/Manila</p>
         </div>
-        <div className="admin-actions">
-          <button className="button secondary">Export view</button>
-          <button className="button">Create ops note</button>
+        <div className="flex gap-2 max-mobile:hidden">
+          <button className={buttonClass({ variant: "secondary", size: "xs", className: "px-3" })}>
+            Export view
+          </button>
+          <button className={buttonClass({ size: "xs", className: "px-3" })}>
+            Create ops note
+          </button>
         </div>
       </div>
       {tab === "Overview" && <AdminOverviewTab lateOrders={lateOrders} onNavigateTab={setTab} />}
