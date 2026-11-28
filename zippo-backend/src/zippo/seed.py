@@ -32,18 +32,110 @@ from zippo.modules.identity.infrastructure.security import Argon2PasswordHasher
 from zippo.shared.domain.value_objects import GeoPoint, Money, uuid7
 from zippo.shared.infrastructure.database import build_engine, build_session_factory
 
+DEMO_PASSWORDS = {
+    "buyer": "ZippoBuyer!2026",
+    "vendor_owner": "ZippoVendor!2026",
+    "vendor_staff": "ZippoStaff!2026",
+    "rider": "ZippoRider!2026",
+    "ops_admin": "ZippoOps!2026",
+    "super_admin": "ZippoSuperAdmin!2026",
+}
+
+
+async def _ensure_demo_user(
+    repo: SqlAlchemyUserRepository,
+    hasher: Argon2PasswordHasher,
+    *,
+    email: str,
+    password: str,
+    full_name: str,
+    phone: str,
+    roles: set[UserRole],
+    now: datetime,
+) -> User:
+    user = await repo.get_by_email(email)
+    if user is None:
+        user = User(
+            id=uuid7(),
+            email=email,
+            password_hash=hasher.hash(password),
+            full_name=full_name,
+            phone=phone,
+            phone_verified=True,
+            roles=roles,
+            created_at=now,
+        )
+    else:
+        user.password_hash = hasher.hash(password)
+        user.full_name = full_name
+        user.phone = phone
+        user.phone_verified = True
+        user.roles = roles
+    await repo.save(user)
+    return user
+
+
+async def _ensure_role_accounts(
+    repo: SqlAlchemyUserRepository,
+    hasher: Argon2PasswordHasher,
+    now: datetime,
+) -> dict[str, User]:
+    return {
+        "buyer": await _ensure_demo_user(
+            repo,
+            hasher,
+            email="mika@zippo.local",
+            password=DEMO_PASSWORDS["buyer"],
+            full_name="Mika Santos",
+            phone="+639171232048",
+            roles={UserRole.BUYER},
+            now=now,
+        ),
+        "ops_admin": await _ensure_demo_user(
+            repo,
+            hasher,
+            email="ops@zippo.local",
+            password=DEMO_PASSWORDS["ops_admin"],
+            full_name="Ana Ops",
+            phone="+639170000001",
+            roles={UserRole.OPS_ADMIN},
+            now=now,
+        ),
+        "super_admin": await _ensure_demo_user(
+            repo,
+            hasher,
+            email="superadmin@zippo.local",
+            password=DEMO_PASSWORDS["super_admin"],
+            full_name="Miguel Super Admin",
+            phone="+639170000002",
+            roles={UserRole.SUPER_ADMIN},
+            now=now,
+        ),
+        "vendor_staff": await _ensure_demo_user(
+            repo,
+            hasher,
+            email="vendor.staff@zippo.local",
+            password=DEMO_PASSWORDS["vendor_staff"],
+            full_name="Jamie Vendor Staff",
+            phone="+639170000003",
+            roles={UserRole.VENDOR_STAFF},
+            now=now,
+        ),
+    }
+
 
 async def seed_staging_data(session: AsyncSession) -> None:
     """Populate realistic Olongapo City vendors, products, zones, riders, and configs."""
+    hasher = Argon2PasswordHasher()
+    now = datetime.now(UTC)
+    user_repo = SqlAlchemyUserRepository(session)
     existing = (await session.execute(select(VendorORM).limit(1))).scalar_one_or_none()
     if existing is not None:
+        await _ensure_role_accounts(user_repo, hasher, now)
+        await session.commit()
         return
 
-    hasher = Argon2PasswordHasher()
-    pw_hash = hasher.hash("ZippoStagingPass!2026")
-    now = datetime.now(UTC)
-
-    user_repo = SqlAlchemyUserRepository(session)
+    role_accounts = await _ensure_role_accounts(user_repo, hasher, now)
     vendor_repo = SqlAlchemyVendorRepository(session)
     product_repo = SqlAlchemyProductRepository(session)
     rider_repo = SqlAlchemyRiderRepository(session)
@@ -67,34 +159,7 @@ async def seed_staging_data(session: AsyncSession) -> None:
             ServiceZone(id=uuid7(), name=name, base_fee=Money(centavos=fee), polygon=poly)
         )
 
-    # Ops Admin
-    admin_id = uuid7()
-    await user_repo.save(
-        User(
-            id=admin_id,
-            email="ops@zippo.local",
-            password_hash=pw_hash,
-            full_name="Ana Ops",
-            phone="+639170000001",
-            phone_verified=True,
-            roles={UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN},
-            created_at=now,
-        )
-    )
-
-    # Sample Buyer
-    await user_repo.save(
-        User(
-            id=uuid7(),
-            email="mika@zippo.local",
-            password_hash=pw_hash,
-            full_name="Mika Santos",
-            phone="+639171232048",
-            phone_verified=True,
-            roles={UserRole.BUYER},
-            created_at=now,
-        )
-    )
+    admin_id = role_accounts["ops_admin"].id
 
     # Vendors & Products aligned with Olongapo local shops
     vendors_spec = [
@@ -122,13 +187,14 @@ async def seed_staging_data(session: AsyncSession) -> None:
     assert len(vendors_spec) == 20
     assert sum(spec[-1] for spec in vendors_spec) == 150
     vendor_ids: dict[str, object] = {}
+    vendor_password_hash = hasher.hash(DEMO_PASSWORDS["vendor_owner"])
     for idx, (shop, area, lat, lng, _category, _image_key, _item_count) in enumerate(vendors_spec):
         owner_id = uuid7()
         await user_repo.save(
             User(
                 id=owner_id,
                 email=f"vendor{idx + 1}@zippo.local",
-                password_hash=pw_hash,
+                password_hash=vendor_password_hash,
                 full_name=f"{shop} Owner",
                 phone=f"+63917000010{idx}",
                 phone_verified=True,
@@ -312,13 +378,14 @@ async def seed_staging_data(session: AsyncSession) -> None:
         )
 
     # Verified Online Riders
+    rider_password_hash = hasher.hash(DEMO_PASSWORDS["rider"])
     for idx, r_name in enumerate(["Marco Dela Cruz", "Paolo Reyes"]):
         uid = uuid7()
         await user_repo.save(
             User(
                 id=uid,
                 email=f"rider{idx + 1}@zippo.local",
-                password_hash=pw_hash,
+                password_hash=rider_password_hash,
                 full_name=r_name,
                 phone=f"+63918000020{idx}",
                 phone_verified=True,
