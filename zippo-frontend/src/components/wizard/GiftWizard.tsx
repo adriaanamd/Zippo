@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { OCCASION_OPTIONS, RELATIONSHIP_OPTIONS } from "@/mock/wizard";
+import { useGiftSession } from "@/providers/GiftSessionProvider";
+import { useNotice } from "@/providers/NoticeProvider";
 import {
   buttonClass,
   eyebrowClass,
@@ -20,12 +22,27 @@ import { ReviewStep } from "@/components/wizard/ReviewStep";
 
 export function GiftWizard() {
   const router = useRouter();
+  const { submitGiftRequest } = useGiftSession();
+  const { showNotice } = useNotice();
   const [step, setStep] = useState(1);
   const [occasion, setOccasion] = useState("Birthday");
   const [relationship, setRelationship] = useState("Close friend");
   const [budget, setBudget] = useState(700);
   const [area, setArea] = useState("East Bajac-Bajac");
   const [slot, setSlot] = useState("2:00–3:00 PM");
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleFinish = async () => {
+    setSubmitting(true);
+    try {
+      await submitGiftRequest({ occasion, relationship, budget, area, slot });
+    } catch {
+      showNotice("Backend offline — showing local fallback gift catalog.");
+    } finally {
+      setSubmitting(false);
+      router.push("/app/recommendations");
+    }
+  };
 
   return (
     <div className="mx-auto max-w-[1060px] px-7 pb-[100px] pt-[54px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-[35px]">
@@ -95,7 +112,7 @@ export function GiftWizard() {
               variant: "secondary",
               className: "max-mobile:p-[11px] max-mobile:text-[10px]",
             })}
-            disabled={step === 1}
+            disabled={step === 1 || submitting}
             onClick={() => setStep(step - 1)}
           >
             Previous
@@ -103,9 +120,11 @@ export function GiftWizard() {
           <span className="text-[9px] text-muted max-mobile:hidden">Step {step} of 5</span>
           <button
             className={buttonClass({ className: "max-mobile:p-[11px] max-mobile:text-[10px]" })}
-            onClick={() => (step < 5 ? setStep(step + 1) : router.push("/app/recommendations"))}
+            disabled={submitting}
+            onClick={() => (step < 5 ? setStep(step + 1) : void handleFinish())}
           >
-            {step === 5 ? "Find my gift" : "Continue"} <ArrowIcon />
+            {step === 5 ? (submitting ? "Finding matches…" : "Find my gift") : "Continue"}{" "}
+            <ArrowIcon />
           </button>
         </div>
       </div>

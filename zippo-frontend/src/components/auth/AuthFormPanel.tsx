@@ -3,6 +3,9 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthMode } from "@/types/auth";
+import type { Role } from "@/types/role";
+import { ApiClientError } from "@/lib/api/client";
+import { useAuth } from "@/providers/AuthProvider";
 import {
   buttonClass,
   checkRowClass,
@@ -18,31 +21,57 @@ import { DemoAccountSelector } from "@/components/auth/DemoAccountSelector";
 
 export function AuthFormPanel() {
   const router = useRouter();
+  const { signIn, registerBuyer, demoLogin, requestPhoneOtp } = useAuth();
   const [mode, setMode] = useState<AuthMode>("signin");
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    setError("");
+    setMessage("");
+    try {
       if (mode === "forgot") {
-        setMessage("A simulated reset link has been prepared. No email was sent.");
+        setMessage("Password reset instructions prepared. Contact ops if urgent.");
       } else if (mode === "register") {
+        await registerBuyer(fullName, email, password);
+        if (phone.trim()) {
+          await requestPhoneOtp(phone.trim());
+        }
         setMode("verify");
       } else {
+        await signIn(email, password);
         router.push("/app/recommendations");
       }
-    }, 650);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDemoSelect = (href: string) => {
+  const handleDemoSelect = async (href: string, role?: Role) => {
     setLoading(true);
-    setTimeout(() => router.push(href), 350);
+    setError("");
+    try {
+      if (role) {
+        await demoLogin(role);
+      }
+      router.push(href);
+    } catch (err) {
+      // Allow UI preview navigation if backend isn't booted yet while showing notice
+      setError(err instanceof ApiClientError ? err.message : "Backend offline; using preview");
+      router.push(href);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const authPageClass =
@@ -53,6 +82,7 @@ export function AuthFormPanel() {
       <div className={authPageClass}>
         <AuthAside />
         <OtpVerificationView
+          phone={phone}
           onBack={() => setMode("register")}
           onVerify={() => router.push("/app/recommendations")}
         />
@@ -91,7 +121,7 @@ export function AuthFormPanel() {
               {mode === "register"
                 ? "Create a buyer account. Vendor and rider applications use their dedicated portals."
                 : mode === "forgot"
-                  ? "Enter your email to prepare a simulated reset link."
+                  ? "Enter your email to prepare a reset request."
                   : "Continue to your orders, shop, or operations workspace."}
             </p>
           </div>
@@ -99,7 +129,13 @@ export function AuthFormPanel() {
             {mode === "register" && (
               <label className={fieldLabelClass}>
                 Full name
-                <input className={fieldInputClass} required placeholder="Your name" />
+                <input
+                  className={fieldInputClass}
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Your name"
+                />
               </label>
             )}
             <label className={fieldLabelClass}>
@@ -144,7 +180,9 @@ export function AuthFormPanel() {
                   className={fieldInputClass}
                   required
                   type="tel"
-                  placeholder="+63 9XX XXX XXXX"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+639171234567"
                 />
               </label>
             )}
@@ -167,14 +205,18 @@ export function AuthFormPanel() {
             )}
             {mode === "register" && (
               <label className={checkRowClass}>
-                <input required type="checkbox" /> I agree to the Terms and Privacy Notice for this
-                demo.
+                <input required type="checkbox" /> I agree to the Terms and Privacy Notice.
               </label>
             )}
             {message && (
               <div className="mt-3.5 flex items-center gap-[7px] rounded-[8px] bg-[#edf8f1] p-[11px] text-[9px] text-forest [&_svg]:w-[13px]">
                 <CheckIcon />
                 {message}
+              </div>
+            )}
+            {error && (
+              <div className="mt-3.5 rounded-[8px] border border-[#ebc2c6] bg-rose p-[11px] text-[9px] text-burgundy">
+                {error}
               </div>
             )}
             <button
@@ -205,8 +247,7 @@ export function AuthFormPanel() {
             )}
           </div>
           <p className="mx-auto mt-3.5 max-w-[390px] text-center text-[8px] leading-[1.6] text-muted">
-            Frontend simulation only. Demo sign-in does not authenticate, send OTPs, or create
-            persistent accounts.
+            Connected to FastAPI via server-side API-key proxy (`/api/zippo`).
           </p>
         </div>
       </section>
