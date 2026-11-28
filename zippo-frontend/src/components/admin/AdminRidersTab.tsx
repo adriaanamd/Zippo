@@ -3,7 +3,17 @@
 import { useState } from "react";
 import type { StatMetric } from "@/types/vendor";
 import { ADMIN_RIDERS } from "@/mock/admin";
+import {
+  cardHeadingClass,
+  dataCardClass,
+  eyebrowClass,
+  responsiveTableClass,
+  searchInputClass,
+  tableHeadClass,
+  tableRowClass,
+} from "@/lib/styles/primitives";
 import { StatCard } from "@/components/ui/StatCard";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { ReviewDrawer } from "@/components/admin/ReviewDrawer";
 
 const RIDER_FLEET_STATS: StatMetric[] = [
@@ -13,26 +23,28 @@ const RIDER_FLEET_STATS: StatMetric[] = [
   { label: "Cash-limit alerts", value: "1", note: "Remittance required" },
 ];
 
+const RIDER_REVIEW_COLS = "min-w-[720px] grid-cols-[1.2fr_0.8fr_0.8fr_0.8fr_0.9fr_0.5fr]";
+
 export function AdminRidersTab() {
   const [selected, setSelected] = useState<string | null>(null);
 
   return (
     <>
-      <div className="stat-grid admin">
+      <div className="mb-[18px] grid grid-cols-4 gap-[13px] max-mobile:grid-cols-2">
         {RIDER_FLEET_STATS.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
+          <StatCard key={stat.label} compact {...stat} />
         ))}
       </div>
-      <section className="data-card">
-        <div className="card-heading">
+      <section className={dataCardClass}>
+        <div className={cardHeadingClass}>
           <div>
-            <span className="eyebrow">Fleet</span>
-            <h2>Rider availability</h2>
+            <span className={eyebrowClass()}>Fleet</span>
+            <h2 className="m-0 text-[23px]">Rider availability</h2>
           </div>
-          <input className="search-input" placeholder="Search rider…" />
+          <input className={searchInputClass} placeholder="Search rider…" />
         </div>
-        <div className="responsive-table">
-          <div className="table-head rider-review-cols">
+        <div className={responsiveTableClass}>
+          <div className={`${tableHeadClass} ${RIDER_REVIEW_COLS}`}>
             <span>Rider</span>
             <span>Shift</span>
             <span>Jobs</span>
@@ -42,7 +54,7 @@ export function AdminRidersTab() {
           </div>
           {ADMIN_RIDERS.map((rider) => (
             <button
-              className="table-row rider-review-cols clickable"
+              className={`${tableRowClass} ${RIDER_REVIEW_COLS} w-full border-0 bg-white text-left hover:bg-[#fffafa]`}
               onClick={() => setSelected(rider.name)}
               key={rider.name}
             >
@@ -50,9 +62,9 @@ export function AdminRidersTab() {
               <span>{rider.shift}</span>
               <span>{rider.jobs}</span>
               <strong>{rider.cashHeld}</strong>
-              <span className={`status-pill ${rider.verification !== "Verified" ? "urgent" : ""}`}>
+              <StatusPill urgent={rider.verification !== "Verified"}>
                 {rider.verification}
-              </span>
+              </StatusPill>
               <b>Inspect</b>
             </button>
           ))}

@@ -2,7 +2,20 @@
 
 import { useState } from "react";
 import { ADMIN_VENDORS } from "@/mock/admin";
+import {
+  buttonClass,
+  cardHeadingClass,
+  dataCardClass,
+  eyebrowClass,
+  responsiveTableClass,
+  searchInputClass,
+  tableHeadClass,
+  tableRowClass,
+} from "@/lib/styles/primitives";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { ReviewDrawer } from "@/components/admin/ReviewDrawer";
+
+const VENDOR_REVIEW_COLS = "min-w-[720px] grid-cols-[1.2fr_0.8fr_1fr_0.7fr_0.9fr_0.5fr]";
 
 export function AdminVendorsTab() {
   const [selected, setSelected] = useState<string | null>(null);
@@ -10,26 +23,30 @@ export function AdminVendorsTab() {
 
   return (
     <>
-      <div className="queue-summary">
-        <div>
-          <span className="queue-icon">2</span>
+      <div className="mb-4 flex items-center justify-between rounded-[11px] border border-[#eedcb9] bg-[#fff8e9] p-4 max-mobile:flex-col max-mobile:items-start max-mobile:gap-3">
+        <div className="flex items-center gap-3">
+          <span className="grid h-[34px] w-[34px] place-items-center rounded-[9px] bg-[#f2d59f] font-extrabold text-[#754a04]">
+            2
+          </span>
           <div>
             <strong>Two vendors need document review</strong>
-            <p>Review business identity, address, and permits before approval.</p>
+            <p className="mb-0 mt-1 text-[8px] text-muted">
+              Review business identity, address, and permits before approval.
+            </p>
           </div>
         </div>
-        <button className="button secondary">Review oldest first</button>
+        <button className={buttonClass({ variant: "secondary" })}>Review oldest first</button>
       </div>
-      <section className="data-card">
-        <div className="card-heading">
+      <section className={dataCardClass}>
+        <div className={cardHeadingClass}>
           <div>
-            <span className="eyebrow">Marketplace</span>
-            <h2>Vendor directory</h2>
+            <span className={eyebrowClass()}>Marketplace</span>
+            <h2 className="m-0 text-[23px]">Vendor directory</h2>
           </div>
-          <input className="search-input" placeholder="Search shop…" />
+          <input className={searchInputClass} placeholder="Search shop…" />
         </div>
-        <div className="responsive-table">
-          <div className="table-head vendor-review-cols">
+        <div className={responsiveTableClass}>
+          <div className={`${tableHeadClass} ${VENDOR_REVIEW_COLS}`}>
             <span>Shop</span>
             <span>Category</span>
             <span>Area</span>
@@ -41,7 +58,7 @@ export function AdminVendorsTab() {
             const currentStatus = approved.includes(vendor.shop) ? "Approved" : vendor.status;
             return (
               <button
-                className="table-row vendor-review-cols clickable"
+                className={`${tableRowClass} ${VENDOR_REVIEW_COLS} w-full border-0 bg-white text-left hover:bg-[#fffafa]`}
                 onClick={() => setSelected(vendor.shop)}
                 key={vendor.shop}
               >
@@ -49,11 +66,7 @@ export function AdminVendorsTab() {
                 <span>{vendor.category}</span>
                 <span>{vendor.area}</span>
                 <span>{vendor.catalog}</span>
-                <span
-                  className={`status-pill ${currentStatus.includes("Pending") ? "urgent" : ""}`}
-                >
-                  {currentStatus}
-                </span>
+                <StatusPill urgent={currentStatus.includes("Pending")}>{currentStatus}</StatusPill>
                 <b>Review</b>
               </button>
             );

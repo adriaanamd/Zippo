@@ -1,6 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import {
+  buttonClass,
+  drawerActionsClass,
+  drawerClass,
+  eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
+} from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 
 type ReviewDrawerProps = {
@@ -28,38 +36,44 @@ export function ReviewDrawer({ type, name, onClose, onApprove }: ReviewDrawerPro
   const docs = type === "vendor" ? VENDOR_DOCS : RIDER_DOCS;
 
   return (
-    <div className="action-drawer detail-drawer">
-      <div>
-        <span className="eyebrow">{type} verification</span>
-        <h2>{name}</h2>
+    <div className={drawerClass}>
+      <div className="relative z-[1]">
+        <span className={eyebrowClass()}>{type} verification</span>
+        <h2 className="font-serif text-[30px] font-normal">{name}</h2>
         <p>Sample documents are masked and shown for interface review only.</p>
-        <div className="document-grid">
+        <div className="my-5 grid grid-cols-2 gap-2 max-mobile:grid-cols-1">
           {docs.map((item) => (
-            <div className="document-tile" key={item}>
+            <div
+              className="grid grid-cols-[18px_1fr_auto] items-center gap-2 rounded-[8px] border border-line p-[11px] [&_svg]:w-3.5 [&_svg]:text-forest"
+              key={item}
+            >
               <CheckIcon />
-              <span>
+              <span className="flex flex-col text-[8px]">
                 <strong>{item}</strong>
-                <small>Document preview available</small>
+                <small className="mt-[3px] text-[6px] text-muted">Document preview available</small>
               </span>
-              <button>View</button>
+              <button className="border-0 bg-transparent text-[7px] font-bold text-burgundy">
+                View
+              </button>
             </div>
           ))}
         </div>
-        <label className="field-label">
+        <label className={fieldLabelClass}>
           Review note
           <textarea
+            className={`${fieldInputClass} min-h-[100px]`}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="Required for rejection or suspension"
           />
         </label>
       </div>
-      <div className="drawer-actions">
-        <button className="button secondary" onClick={onClose}>
+      <div className={drawerActionsClass}>
+        <button className={buttonClass({ variant: "secondary" })} onClick={onClose}>
           Close
         </button>
-        <button className="button secondary">Reject</button>
-        <button className="button" onClick={onApprove}>
+        <button className={buttonClass({ variant: "secondary" })}>Reject</button>
+        <button className={buttonClass()} onClick={onApprove}>
           Approve {type}
         </button>
       </div>
