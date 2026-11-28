@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { RIDER_TABS } from "@/mock/rider";
+import { eyebrowClass } from "@/lib/styles/primitives";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { RiderHomeTab } from "@/components/rider/RiderHomeTab";
 import { RiderJobsTab } from "@/components/rider/RiderJobsTab";
@@ -16,12 +17,14 @@ export function RiderPortal() {
 
   return (
     <PortalShell portal="Rider" nav={RIDER_TABS} mobile active={tab} onNav={setTab}>
-      <div className="rider-wrap">
-        <div className="rider-head">
+      <div className="mx-auto max-w-[700px]">
+        <div className="flex justify-between max-mobile:flex-col">
           <div>
-            <span className="eyebrow">Marco Dela Cruz · Verified rider</span>
-            <h1>{tab === "Home" ? "Ready, Marco?" : tab}</h1>
-            <p>
+            <span className={eyebrowClass()}>Marco Dela Cruz · Verified rider</span>
+            <h1 className="mb-[5px] font-serif text-[35px] font-normal">
+              {tab === "Home" ? "Ready, Marco?" : tab}
+            </h1>
+            <p className="text-[10px] text-muted">
               {tab === "Home"
                 ? online
                   ? "You’re online near East Bajac-Bajac."
@@ -31,10 +34,14 @@ export function RiderPortal() {
           </div>
           {tab === "Home" && (
             <button
-              className={`online-toggle ${online ? "on" : ""}`}
+              className={`flex items-center gap-[7px] self-start rounded-full border px-3.5 py-2.5 text-[10px] font-bold max-mobile:mt-2.5 ${
+                online
+                  ? "border-[#c7dfd0] bg-[#eff8f2] text-forest"
+                  : "border-[#ddd] bg-[#f2f2f2] text-muted"
+              }`}
               onClick={() => setOnline(!online)}
             >
-              <i />
+              <i className={`h-2 w-2 rounded-full ${online ? "bg-forest" : "bg-[#999]"}`} />
               {online ? "Online" : "Offline"}
             </button>
           )}

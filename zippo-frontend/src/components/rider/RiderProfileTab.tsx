@@ -2,55 +2,66 @@
 
 import { useState } from "react";
 import { RIDER_DOCUMENTS } from "@/mock/rider";
+import {
+  buttonClass,
+  dataCardClass,
+  documentRowClass,
+  eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
+  settingsLayoutClass,
+} from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 
 export function RiderProfileTab() {
   const [saved, setSaved] = useState(false);
 
   return (
-    <div className="settings-layout rider-profile">
-      <section className="data-card settings-form">
-        <span className="eyebrow">Personal details</span>
-        <h2>Rider profile</h2>
-        <div className="form-grid">
-          <label className="field-label">
+    <div className={settingsLayoutClass}>
+      <section className={dataCardClass}>
+        <span className={eyebrowClass()}>Personal details</span>
+        <h2 className="mb-[7px] text-[23px]">Rider profile</h2>
+        <div className="grid grid-cols-2 gap-x-4 max-mobile:grid-cols-1">
+          <label className={fieldLabelClass}>
             Full name
-            <input defaultValue="Marco Dela Cruz" />
+            <input className={fieldInputClass} defaultValue="Marco Dela Cruz" />
           </label>
-          <label className="field-label">
+          <label className={fieldLabelClass}>
             Mobile
-            <input defaultValue="+63 917 ••• 7834" />
+            <input className={fieldInputClass} defaultValue="+63 917 ••• 7834" />
           </label>
-          <label className="field-label">
+          <label className={fieldLabelClass}>
             Vehicle
-            <input defaultValue="Honda Click 125i" />
+            <input className={fieldInputClass} defaultValue="Honda Click 125i" />
           </label>
-          <label className="field-label">
+          <label className={fieldLabelClass}>
             Plate number
-            <input defaultValue="123 •••" />
+            <input className={fieldInputClass} defaultValue="123 •••" />
           </label>
-          <label className="field-label full">
+          <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
             Emergency contact
-            <input defaultValue="Maria Dela Cruz · +63 9•• ••• 1120" />
+            <input className={fieldInputClass} defaultValue="Maria Dela Cruz · +63 9•• ••• 1120" />
           </label>
         </div>
-        <button className="button" onClick={() => setSaved(true)}>
+        <button className={buttonClass({ className: "mt-[25px]" })} onClick={() => setSaved(true)}>
           {saved ? "Saved" : "Save changes"}
         </button>
       </section>
-      <aside className="data-card">
-        <span className="eyebrow">Verification</span>
-        <h2>Documents</h2>
+      <aside className={dataCardClass}>
+        <span className={eyebrowClass()}>Verification</span>
+        <h2 className="mb-[7px] text-[23px]">Documents</h2>
         {RIDER_DOCUMENTS.map((doc) => (
-          <div className="document-row" key={doc.title}>
+          <div className={documentRowClass} key={doc.title}>
             <CheckIcon />
-            <span>
+            <span className="flex flex-col text-[9px]">
               <strong>{doc.title}</strong>
-              <small>{doc.status}</small>
+              <small className="mt-[3px] text-[7px] text-muted">{doc.status}</small>
             </span>
           </div>
         ))}
-        <button className="button secondary full">Safety & support</button>
+        <button className={buttonClass({ variant: "secondary", full: true, className: "mt-3" })}>
+          Safety & support
+        </button>
       </aside>
     </div>
   );
