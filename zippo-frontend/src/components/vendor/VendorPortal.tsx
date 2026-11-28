@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { StatMetric } from "@/types/vendor";
 import { VENDOR_TABS } from "@/mock/vendor";
+import { eyebrowClass } from "@/lib/styles/primitives";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { StatCard } from "@/components/ui/StatCard";
 import { VendorOrderInbox } from "@/components/vendor/VendorOrderInbox";
@@ -29,31 +30,38 @@ export function VendorPortal() {
 
   return (
     <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
-      <div className="portal-heading">
+      <div className="mb-7 flex items-start justify-between max-mobile:flex-col">
         <div>
-          <span className="eyebrow">Mila’s Bakehouse · Verified sample shop</span>
-          <h1>{tab === "Overview" ? "Good afternoon, Mila" : tab}</h1>
-          <p>
+          <span className={eyebrowClass()}>Mila’s Bakehouse · Verified sample shop</span>
+          <h1 className="mb-[7px] font-serif text-[34px] font-normal">
+            {tab === "Overview" ? "Good afternoon, Mila" : tab}
+          </h1>
+          <p className="text-[10px] text-muted">
             {tab === "Overview"
               ? "Your store is accepting up to 4 more orders this hour."
               : `Manage your ${tab.toLowerCase()} and keep buyers updated.`}
           </p>
         </div>
         <button
-          className={`store-toggle ${!storeOpen ? "closed" : ""}`}
+          className={`flex items-center gap-[7px] rounded-full border px-3.5 py-2.5 text-[10px] font-bold max-mobile:mt-2.5 ${
+            storeOpen
+              ? "border-[#c7dfd0] bg-[#eff8f2] text-forest"
+              : "border-[#ddd] bg-[#f2f2f2] text-[#6d6d6d]"
+          }`}
           onClick={() => setStoreOpen(!storeOpen)}
         >
-          <i /> {storeOpen ? "Store open" : "Store paused"}
+          <i className={`h-2 w-2 rounded-full ${storeOpen ? "bg-forest" : "bg-[#888]"}`} />{" "}
+          {storeOpen ? "Store open" : "Store paused"}
         </button>
       </div>
       {tab === "Overview" && (
         <>
-          <div className="stat-grid">
+          <div className="mb-[18px] grid grid-cols-4 gap-[13px] max-mobile:grid-cols-2">
             {stats.map((stat) => (
               <StatCard key={stat.label} {...stat} />
             ))}
           </div>
-          <div className="portal-grid">
+          <div className="grid grid-cols-[1.5fr_1fr] gap-[18px] max-tablet:grid-cols-1 max-mobile:grid-cols-1">
             <VendorOrderInbox accepted={accepted} onAccept={() => setAccepted(true)} />
             <PayoutSnapshot />
           </div>

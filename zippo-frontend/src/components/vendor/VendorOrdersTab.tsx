@@ -3,8 +3,25 @@
 import { useState } from "react";
 import { ORDERS } from "@/mock/orders";
 import { peso } from "@/lib/format/currency";
+import {
+  buttonClass,
+  dataCardClass,
+  drawerActionsClass,
+  drawerClass,
+  eyebrowClass,
+  responsiveTableClass,
+  rowActionClass,
+  searchInputClass,
+  segmentedButtonClass,
+  segmentedGroupClass,
+  tableHeadClass,
+  tableRowClass,
+  workspaceToolbarClass,
+} from "@/lib/styles/primitives";
+import { StatusPill } from "@/components/ui/StatusPill";
 
 const ORDER_FILTERS = ["All", "New", "Preparing", "Ready", "Completed"] as const;
+const VENDOR_COLS = "min-w-[660px] grid-cols-[1.5fr_1fr_0.6fr_0.8fr_0.7fr]";
 
 type VendorOrdersTabProps = {
   accepted: boolean;
@@ -18,11 +35,11 @@ export function VendorOrdersTab({ accepted, onAccept }: VendorOrdersTabProps) {
 
   return (
     <>
-      <div className="workspace-toolbar">
-        <div className="segmented">
+      <div className={workspaceToolbarClass}>
+        <div className={segmentedGroupClass}>
           {ORDER_FILTERS.map((item) => (
             <button
-              className={filter === item ? "active" : ""}
+              className={segmentedButtonClass(filter === item)}
               onClick={() => setFilter(item)}
               key={item}
             >
@@ -30,11 +47,11 @@ export function VendorOrdersTab({ accepted, onAccept }: VendorOrdersTabProps) {
             </button>
           ))}
         </div>
-        <input className="search-input" placeholder="Search order reference…" />
+        <input className={searchInputClass} placeholder="Search order reference…" />
       </div>
-      <section className="data-card">
-        <div className="responsive-table vendor-order-table">
-          <div className="table-head vendor-cols">
+      <section className={dataCardClass}>
+        <div className={responsiveTableClass}>
+          <div className={`${tableHeadClass} ${VENDOR_COLS}`}>
             <span>Order</span>
             <span>Delivery</span>
             <span>Total</span>
@@ -44,18 +61,16 @@ export function VendorOrdersTab({ accepted, onAccept }: VendorOrdersTabProps) {
           {rows
             .filter((row) => filter === "All" || row.status.includes(filter))
             .map((row, i) => (
-              <div className="table-row vendor-cols" key={row.id}>
-                <div>
+              <div className={`${tableRowClass} ${VENDOR_COLS}`} key={row.id}>
+                <div className="flex flex-col">
                   <strong>{row.id}</strong>
-                  <span>{row.item}</span>
+                  <span className="mt-[3px] text-muted">{row.item}</span>
                 </div>
                 <span>{row.window}</span>
                 <strong>{peso(row.total)}</strong>
-                <span className={`status-pill ${row.status === "New" ? "urgent" : ""}`}>
-                  {row.status}
-                </span>
+                <StatusPill urgent={row.status === "New"}>{row.status}</StatusPill>
                 <button
-                  className="row-action"
+                  className={rowActionClass}
                   onClick={() => (i === 0 ? onAccept() : setDrawerOpen(!drawerOpen))}
                 >
                   {i === 0 && !accepted ? "Accept" : "Update status"}
@@ -65,17 +80,20 @@ export function VendorOrdersTab({ accepted, onAccept }: VendorOrdersTabProps) {
         </div>
       </section>
       {drawerOpen && (
-        <div className="action-drawer">
-          <div>
-            <span className="eyebrow">Update fulfillment</span>
-            <h2>ZP-240117</h2>
+        <div className={drawerClass}>
+          <div className="relative z-[1]">
+            <span className={eyebrowClass()}>Update fulfillment</span>
+            <h2 className="font-serif text-[30px] font-normal">ZP-240117</h2>
             <p>Move this order to the next stage only when the gift is actually ready.</p>
           </div>
-          <div className="drawer-actions">
-            <button className="button secondary" onClick={() => setDrawerOpen(false)}>
+          <div className={drawerActionsClass}>
+            <button
+              className={buttonClass({ variant: "secondary" })}
+              onClick={() => setDrawerOpen(false)}
+            >
               Cancel
             </button>
-            <button className="button" onClick={() => setDrawerOpen(false)}>
+            <button className={buttonClass()} onClick={() => setDrawerOpen(false)}>
               Mark ready for pickup
             </button>
           </div>
