@@ -8,17 +8,32 @@ type OrderSummaryCardProps = {
   gift: Gift;
   action: string;
   onAction: () => void;
+  deliveryFee?: number;
+  serviceFee?: number;
+  prepayFee?: number;
+  disabled?: boolean;
 };
 
-export function OrderSummaryCard({ gift, action, onAction }: OrderSummaryCardProps) {
-  const { subtotal, deliveryFee, serviceFee, total } = calculateOrderTotals(gift.price);
+export function OrderSummaryCard({
+  gift,
+  action,
+  onAction,
+  deliveryFee: overrideDeliveryFee,
+  serviceFee: overrideServiceFee,
+  prepayFee = 0,
+  disabled = false,
+}: OrderSummaryCardProps) {
+  const base = calculateOrderTotals(gift.price);
+  const deliveryFee = overrideDeliveryFee ?? base.deliveryFee;
+  const serviceFee = overrideServiceFee ?? base.serviceFee;
+  const total = base.subtotal + deliveryFee + serviceFee + prepayFee;
 
   return (
     <aside className="sticky top-5 rounded-[14px] border border-line bg-white p-[26px] max-mobile:static">
       <h2 className="mb-[7px] text-[23px]">Order summary</h2>
       <div className="my-[15px] flex justify-between text-[11px]">
         <span>Gift subtotal</span>
-        <strong>{peso(subtotal)}</strong>
+        <strong>{peso(base.subtotal)}</strong>
       </div>
       <div className="my-[15px] flex justify-between text-[11px]">
         <span>Delivery estimate</span>
@@ -28,6 +43,12 @@ export function OrderSummaryCard({ gift, action, onAction }: OrderSummaryCardPro
         <span>Service fee</span>
         <strong>{peso(serviceFee)}</strong>
       </div>
+      {prepayFee > 0 && (
+        <div className="my-[15px] flex justify-between text-[11px]">
+          <span>Pre-pay stop fee</span>
+          <strong>{peso(prepayFee)}</strong>
+        </div>
+      )}
       <hr className="border-0 border-t border-line" />
       <div className="my-[15px] flex items-center justify-between text-[15px]">
         <span>Exact cash due</span>
@@ -36,7 +57,7 @@ export function OrderSummaryCard({ gift, action, onAction }: OrderSummaryCardPro
       <p className="text-[9px] leading-[1.5] text-muted">
         Final delivery quote is confirmed before placing the order.
       </p>
-      <button className={buttonClass({ full: true })} onClick={onAction}>
+      <button className={buttonClass({ full: true })} disabled={disabled} onClick={onAction}>
         {action} <ArrowIcon />
       </button>
       <small className="mt-[13px] block text-center text-[9px] leading-[1.5] text-muted">

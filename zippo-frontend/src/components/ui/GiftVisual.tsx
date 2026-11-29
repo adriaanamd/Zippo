@@ -17,8 +17,8 @@ const TONE_BG: Record<string, string> = {
 
 const VARIANT_CONTAINER: Record<GiftVisualVariant, string> = {
   card: "relative grid h-[226px] place-items-center",
-  mini: "grid h-[110px] place-items-center rounded-[10px]",
-  thumb: "grid h-[130px] place-items-center",
+  mini: "relative grid h-[110px] place-items-center rounded-[10px]",
+  thumb: "relative grid h-[130px] place-items-center",
 };
 
 const VARIANT_SHAPE_SCALE: Record<GiftVisualVariant, string> = {
