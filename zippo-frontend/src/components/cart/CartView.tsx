@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { peso } from "@/lib/format/currency";
 import { useCart } from "@/providers/CartProvider";
+import { useGiftSession } from "@/providers/GiftSessionProvider";
 import {
   checkRowClass,
   eyebrowClass,
@@ -18,12 +19,13 @@ import { OrderSummaryCard } from "@/components/ui/OrderSummaryCard";
 export function CartView() {
   const router = useRouter();
   const { cart } = useCart();
+  const { giftNote, hideSenderName, setGiftNote, setHideSenderName } = useGiftSession();
 
   if (!cart) {
     return (
       <EmptyState
         title="Your gift cart is empty"
-        copy="Browse budget-safe gifts from sample local shops."
+        copy="Browse budget-safe gifts from local Olongapo shops."
         action="Browse gifts"
         onAction={() => router.push("/app/recommendations")}
       />
@@ -38,7 +40,7 @@ export function CartView() {
           Your gift is almost ready
         </h1>
         <p className="text-[12px] leading-[1.7] text-muted">
-          R1 orders contain items from one vendor to keep preparation and delivery reliable.
+          Orders contain items from one vendor to keep preparation and delivery reliable.
         </p>
       </div>
       <div className="grid grid-cols-[1fr_330px] items-start gap-[25px] max-mobile:grid-cols-1">
@@ -63,11 +65,18 @@ export function CartView() {
             <textarea
               className={`${fieldInputClass} min-h-[100px]`}
               maxLength={300}
+              value={giftNote}
+              onChange={(e) => setGiftNote(e.target.value)}
               placeholder="Write a short message for the recipient..."
             />
           </label>
           <label className={checkRowClass}>
-            <input type="checkbox" /> Hide my name on the gift card
+            <input
+              type="checkbox"
+              checked={hideSenderName}
+              onChange={(e) => setHideSenderName(e.target.checked)}
+            />{" "}
+            Hide my name on the gift card
           </label>
         </section>
         <OrderSummaryCard

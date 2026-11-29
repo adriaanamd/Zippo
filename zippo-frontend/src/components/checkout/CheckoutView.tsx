@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PayerOptionId } from "@/types/order";
-import { PAYER_OPTIONS } from "@/mock/orders";
+import { PAYER_OPTIONS } from "@/lib/constants/zippo";
 import {
   ApiClientError,
   apiFetch,
   type BackendOrder,
   type DeliveryQuoteResponse,
+  type UserAddress,
 } from "@/lib/api/client";
 import { useAuth } from "@/providers/AuthProvider";
 import { useCart } from "@/providers/CartProvider";
@@ -36,28 +37,54 @@ export function CheckoutView() {
   const router = useRouter();
   const { cart } = useCart();
   const { user } = useAuth();
-  const { activeRequest, lastOrder, setLastOrder } = useGiftSession();
+  const { activeRequest, giftNote, hideSenderName, lastOrder, setLastOrder } = useGiftSession();
   const { showNotice } = useNotice();
   const [payer, setPayer] = useState<PayerOptionId>("buyer-dropoff");
-  const [recipientName, setRecipientName] = useState("Alex Rivera");
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientAddress, setRecipientAddress] = useState(
+    () => activeRequest.address ?? `${activeRequest.area}, Olongapo City`,
+  );
+  const [dropoffCoords, setDropoffCoords] = useState<{ lat: number; lng: number }>({
+    lat: 14.84,
+    lng: 120.287,
+  });
   const [deliveryNotes, setDeliveryNotes] = useState("");
-  const [giftMessage, setGiftMessage] = useState("");
+  const [giftMessage, setGiftMessage] = useState(() => giftNote);
+  const [recipientAcceptedCod, setRecipientAcceptedCod] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(true);
   const [quote, setQuote] = useState<DeliveryQuoteResponse | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    void apiFetch<UserAddress[]>("/v1/me/addresses")
+      .then((addrs) => {
+        if (addrs.length > 0 && !activeRequest.address) {
+          const first = addrs[0];
+          setRecipientAddress(`${first.street_line}, ${first.barangay}, Olongapo City`);
+          setDropoffCoords({ lat: first.lat, lng: first.lng });
+        }
+      })
+      .catch(() => {
+        // User may not have saved addresses yet
+      });
+  }, [user, activeRequest.address]);
 
   useEffect(() => {
     if (!cart) return;
     let active = true;
     async function fetchQuote() {
+      setQuoteError(null);
       try {
         const q = await apiFetch<DeliveryQuoteResponse>("/v1/delivery/quote", {
           method: "POST",
           body: JSON.stringify({
             vendor_lat: cart?.vendorLat ?? 14.835,
             vendor_lng: cart?.vendorLng ?? 120.283,
-            dropoff_lat: 14.84,
-            dropoff_lng: 120.287,
+            dropoff_lat: dropoffCoords.lat,
+            dropoff_lng: dropoffCoords.lng,
             prep_minutes: cart?.leadTimeMinutes ?? 30,
             window_start: activeRequest.windowStartIso,
             window_end: activeRequest.windowEndIso,
@@ -65,15 +92,26 @@ export function CheckoutView() {
           }),
         });
         if (active) setQuote(q);
-      } catch {
-        // Offline fallback
+      } catch (err) {
+        if (active) {
+          setQuoteError(
+            err instanceof ApiClientError ? err.message : "Unable to retrieve delivery quote.",
+          );
+        }
       }
     }
     void fetchQuote();
     return () => {
       active = false;
     };
-  }, [activeRequest.windowEndIso, activeRequest.windowStartIso, cart, payer]);
+  }, [
+    activeRequest.windowEndIso,
+    activeRequest.windowStartIso,
+    cart,
+    dropoffCoords.lat,
+    dropoffCoords.lng,
+    payer,
+  ]);
 
   if (!cart) {
     return (
@@ -86,9 +124,21 @@ export function CheckoutView() {
     );
   }
 
-  if (submitted) return <OrderConfirmation gift={cart} order={lastOrder} />;
+  if (submitted && lastOrder) return <OrderConfirmation gift={cart} order={lastOrder} />;
 
   const handleSubmit = async () => {
+    if (!recipientName.trim()) {
+      showNotice("Please enter the recipient’s name.");
+      return;
+    }
+    if (!recipientAddress.trim()) {
+      showNotice("Please enter the recipient’s delivery address.");
+      return;
+    }
+    if (!termsAccepted) {
+      showNotice("Please confirm the order details and COD terms.");
+      return;
+    }
     setLoading(true);
     try {
       const idemKey = `web-${cart.id}-${Date.now()}`;
@@ -102,28 +152,28 @@ export function CheckoutView() {
           delivery_fee_centavos: quote?.delivery_fee_centavos ?? 6000,
           window_start: activeRequest.windowStartIso,
           window_end: activeRequest.windowEndIso,
-          recipient_name: recipientName,
-          recipient_address: `18 Rizal Ave, ${activeRequest.area}, Olongapo City`,
-          recipient_lat: 14.84,
-          recipient_lng: 120.287,
-          delivery_notes: deliveryNotes,
+          recipient_name: recipientName.trim(),
+          recipient_address: recipientAddress.trim(),
+          recipient_lat: dropoffCoords.lat,
+          recipient_lng: dropoffCoords.lng,
+          delivery_notes: deliveryNotes.trim(),
           is_surprise: payer !== "recipient",
+          hide_sender_name: hideSenderName,
           gift_message: giftMessage.slice(0, 300),
           budget_max_centavos: Math.round(activeRequest.budget * 100),
-          recipient_accepted_cod: payer === "recipient",
+          recipient_accepted_cod: payer === "recipient" ? recipientAcceptedCod : false,
         }),
       });
       setLastOrder(order);
       setSubmitted(true);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
-        showNotice("Please sign in first (e.g. demo Buyer) to submit a real COD order.");
+        showNotice("Please sign in first to submit a COD order.");
         router.push("/login");
       } else {
-        const msg = err instanceof ApiClientError ? err.message : "Backend offline; demo receipt.";
+        const msg =
+          err instanceof ApiClientError ? err.message : "Unable to place COD order right now.";
         showNotice(msg);
-        setLastOrder(null);
-        setSubmitted(true);
       }
     } finally {
       setLoading(false);
@@ -156,18 +206,29 @@ export function CheckoutView() {
               />
             ))}
           </div>
+          {payer === "recipient" && (
+            <label className={checkRowClass}>
+              <input
+                type="checkbox"
+                checked={recipientAcceptedCod}
+                onChange={(e) => setRecipientAcceptedCod(e.target.checked)}
+              />{" "}
+              Recipient has already agreed to pay cash upon receipt.
+            </label>
+          )}
           {quote && (
             <p className="mt-3 text-[10px] text-forest">
               M3 delivery quote: {quote.reason} ({quote.feasible_rider_count} riders eligible)
             </p>
           )}
+          {quoteError && <p className="mt-3 text-[10px] text-burgundy">{quoteError}</p>}
           <h2 className="mb-[7px] mt-[30px] text-[17px]">Contact and delivery</h2>
           <div className="grid grid-cols-2 gap-x-4 max-mobile:grid-cols-1">
             <label className={fieldLabelClass}>
               Verified mobile number
               <input
                 className={fieldInputClass}
-                defaultValue={user?.phone ?? "+63 917 ••• 2048"}
+                value={user?.phone ?? (user ? "Not verified yet" : "Sign in required")}
                 readOnly
               />
             </label>
@@ -177,6 +238,16 @@ export function CheckoutView() {
                 className={fieldInputClass}
                 value={recipientName}
                 onChange={(e) => setRecipientName(e.target.value)}
+                placeholder="Recipient full name"
+              />
+            </label>
+            <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+              Delivery address
+              <input
+                className={fieldInputClass}
+                value={recipientAddress}
+                onChange={(e) => setRecipientAddress(e.target.value)}
+                placeholder="Street, barangay, Olongapo City"
               />
             </label>
             <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
@@ -200,12 +271,20 @@ export function CheckoutView() {
             </label>
           </div>
           <label className={checkRowClass}>
-            <input type="checkbox" defaultChecked /> I confirm the order details and agree to the
-            COD terms.
+            <input
+              type="checkbox"
+              checked={termsAccepted}
+              onChange={(e) => setTermsAccepted(e.target.checked)}
+            />{" "}
+            I confirm the order details and agree to the COD terms.
           </label>
         </section>
         <OrderSummaryCard
           gift={cart}
+          deliveryFee={quote ? Math.round(quote.delivery_fee_centavos / 100) : undefined}
+          serviceFee={quote ? Math.round(quote.service_fee_centavos / 100) : undefined}
+          prepayFee={payer === "prepay" ? 35 : 0}
+          disabled={loading}
           action={loading ? "Placing COD order…" : "Place COD order"}
           onAction={() => void handleSubmit()}
         />

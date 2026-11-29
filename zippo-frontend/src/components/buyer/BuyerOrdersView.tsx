@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ORDER_TIMELINE_STEPS } from "@/mock/orders";
-import { apiFetch, type BackendOrder } from "@/lib/api/client";
+import { ORDER_TIMELINE_STEPS } from "@/lib/constants/zippo";
+import { ApiClientError, apiFetch, type BackendOrder } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
 import { buttonClass, eyebrowClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
-import { MockMap } from "@/components/ui/MockMap";
+import { DeliveryMap, type GeoMapPin } from "@/components/ui/DeliveryMap";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusPill } from "@/components/ui/StatusPill";
 
 function stepIndexForStatus(status: string): number {
@@ -31,19 +32,33 @@ function stepIndexForStatus(status: string): number {
 
 export function BuyerOrdersView() {
   const router = useRouter();
-  const [latestOrder, setLatestOrder] = useState<BackendOrder | null>(null);
+  const [orders, setOrders] = useState<BackendOrder[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [riderLoc, setRiderLoc] = useState<{ lat: number; lng: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     async function load() {
+      setLoading(true);
+      setAuthError(null);
       try {
-        const orders = await apiFetch<BackendOrder[]>("/v1/orders");
-        if (active && orders.length > 0) {
-          setLatestOrder(orders[0]);
+        const list = await apiFetch<BackendOrder[]>("/v1/orders");
+        if (active) {
+          setOrders(list);
+          if (list.length > 0) setSelectedId(list[0].id);
         }
-      } catch {
-        // Fallback to sample UI if unauthenticated or offline
+      } catch (err) {
+        if (active) {
+          setAuthError(
+            err instanceof ApiClientError && err.status === 401
+              ? "Sign in to view and track your orders."
+              : "Unable to load orders.",
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
       }
     }
     void load();
@@ -52,12 +67,14 @@ export function BuyerOrdersView() {
     };
   }, []);
 
+  const activeOrder = orders.find((o) => o.id === selectedId) ?? orders[0] ?? null;
+
   useEffect(() => {
-    if (!latestOrder) return;
+    if (!activeOrder) return;
     let active = true;
     async function pollTrack() {
       try {
-        const res = await fetch(`/api/zippo/v1/orders/${latestOrder?.id}/track`, {
+        const res = await fetch(`/api/zippo/v1/orders/${activeOrder?.id}/track`, {
           headers: {
             Authorization: `Bearer ${window.sessionStorage.getItem("zippo_access_token") ?? ""}`,
           },
@@ -71,19 +88,76 @@ export function BuyerOrdersView() {
           setRiderLoc(parsed.rider_location ?? null);
         }
       } catch {
-        // ignore stream read errors in fallback mode
+        // Ignore transient SSE poll errors
       }
     }
     void pollTrack();
     return () => {
       active = false;
     };
-  }, [latestOrder]);
+  }, [activeOrder]);
 
-  const completedSteps = latestOrder ? stepIndexForStatus(latestOrder.status) : 3;
-  const statusLabel = latestOrder ? latestOrder.status.replaceAll("_", " ") : "Preparing";
-  const orderCode = latestOrder?.order_code ?? "ZP-240118";
-  const cashAmount = latestOrder ? Math.round(latestOrder.total_php) : 555;
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-[1060px] px-7 pb-[100px] pt-[54px]">
+        <p className="text-[12px] text-muted">Loading your orders…</p>
+      </div>
+    );
+  }
+
+  if (authError) {
+    return (
+      <EmptyState
+        title="Sign in to track orders"
+        copy={authError}
+        action="Sign in"
+        onAction={() => router.push("/login")}
+      />
+    );
+  }
+
+  if (!activeOrder) {
+    return (
+      <EmptyState
+        title="No orders yet"
+        copy="Once you place a COD gift order, its live status and delivery map will appear here."
+        action="Find a gift"
+        onAction={() => router.push("/app/gift")}
+      />
+    );
+  }
+
+  const completedSteps = stepIndexForStatus(activeOrder.status);
+  const statusLabel = activeOrder.status.replaceAll("_", " ");
+  const cashAmount = Math.round(activeOrder.total_php);
+  const pins: GeoMapPin[] = [];
+  if (activeOrder.vendor_lat != null && activeOrder.vendor_lng != null) {
+    pins.push({
+      label: "V",
+      title: activeOrder.vendor_name || "Vendor pickup",
+      lat: activeOrder.vendor_lat,
+      lng: activeOrder.vendor_lng,
+      tone: "ochre",
+    });
+  }
+  if (activeOrder.recipient_lat != null && activeOrder.recipient_lng != null) {
+    pins.push({
+      label: "D",
+      title: activeOrder.recipient_address || "Drop-off",
+      lat: activeOrder.recipient_lat,
+      lng: activeOrder.recipient_lng,
+      tone: "burgundy",
+    });
+  }
+  if (riderLoc) {
+    pins.push({
+      label: "R",
+      title: "Rider live GPS",
+      lat: riderLoc.lat,
+      lng: riderLoc.lng,
+      tone: "forest",
+    });
+  }
 
   return (
     <div className="mx-auto max-w-[1060px] px-7 pb-[100px] pt-[54px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-[35px]">
@@ -101,17 +175,33 @@ export function BuyerOrdersView() {
           Send another gift
         </button>
       </div>
+      {orders.length > 1 && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          {orders.map((o) => (
+            <button
+              key={o.id}
+              onClick={() => setSelectedId(o.id)}
+              className={`rounded-full border px-3 py-1.5 text-[10px] font-bold ${
+                o.id === activeOrder.id
+                  ? "border-burgundy bg-rose text-burgundy"
+                  : "border-line bg-white"
+              }`}
+            >
+              {o.order_code} · {o.product_name || o.recipient_name}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-[1.1fr_0.9fr] overflow-hidden rounded-[15px] border border-line bg-white max-mobile:grid-cols-1">
         <div className="p-[35px]">
           <StatusPill>{statusLabel}</StatusPill>
-          <small className="ml-2.5 text-muted">Order {orderCode}</small>
+          <small className="ml-2.5 text-muted">Order {activeOrder.order_code}</small>
           <h2 className="mb-[5px] mt-[25px]">
-            {latestOrder ? `For ${latestOrder.recipient_name}` : "Blush Garden Bouquet"}
+            {activeOrder.product_name || `Gift for ${activeOrder.recipient_name}`}
           </h2>
           <p className="text-[11px] text-muted">
-            {latestOrder
-              ? `Payer mode: ${latestOrder.payer_mode}`
-              : "Harbor Blooms · Today, estimated 2:00–3:00 PM"}
+            {activeOrder.vendor_name ? `${activeOrder.vendor_name} · ` : ""}
+            For {activeOrder.recipient_name} · Payer: {activeOrder.payer_mode.replaceAll("_", " ")}
           </p>
           <div className="mt-[38px] grid grid-cols-5">
             {ORDER_TIMELINE_STEPS.map((step, i) => {
@@ -136,23 +226,16 @@ export function BuyerOrdersView() {
             })}
           </div>
         </div>
-        <MockMap
-          pins={[
-            { label: "V", className: "left-[25%] top-[35%]" },
-            { label: "D", className: "left-[70%] top-[60%]" },
-          ]}
-        >
+        <DeliveryMap pins={pins}>
           <div className="absolute bottom-[15px] left-[15px] right-[15px] z-[3] flex flex-col rounded-[9px] bg-white p-3 text-[10px]">
-            <strong>
-              {riderLoc ? "Rider live GPS active" : "Tracking starts after pickup"}
-            </strong>
+            <strong>{riderLoc ? "Rider live GPS active" : "Tracking starts after pickup"}</strong>
             <span className="mt-[3px] text-[8px] text-muted">
               {riderLoc
                 ? `Coordinates: ${riderLoc.lat.toFixed(4)}, ${riderLoc.lng.toFixed(4)}`
                 : "Rider location is hidden until pickup."}
             </span>
           </div>
-        </MockMap>
+        </DeliveryMap>
       </div>
       <div className="mt-[18px] grid grid-cols-2 gap-[15px] max-mobile:grid-cols-1">
         <div className="rounded-[11px] border border-line bg-white p-5">
@@ -161,15 +244,13 @@ export function BuyerOrdersView() {
           </span>
           <strong className="mt-[9px] block">{statusLabel}</strong>
           <p className="mb-0 mt-[5px] block text-[9px] text-muted">
-            {latestOrder
-              ? `${latestOrder.events.length} immutable status event(s) logged`
-              : "Estimated ready time: 1:35 PM"}
+            {activeOrder.events.length} immutable status event(s) logged
           </p>
         </div>
         <div className="rounded-[11px] border border-line bg-white p-5">
           <span className="block text-[8px] uppercase tracking-[0.1em] text-muted">Cash</span>
           <strong className="mt-[9px] block">
-            {latestOrder?.status === "cash_collected" || latestOrder?.status === "cash_remitted"
+            {activeOrder.status === "cash_collected" || activeOrder.status === "cash_remitted"
               ? "Cash collected"
               : "Cash not yet collected"}
           </strong>
