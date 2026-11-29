@@ -52,6 +52,14 @@ class VendorCreateRequest(BaseModel):
     is_local: bool = True
 
 
+class VendorUpdateRequest(BaseModel):
+    shop_name: str | None = Field(default=None, min_length=2, max_length=255)
+    description: str | None = None
+    area: str | None = None
+    address_line: str | None = None
+    hourly_capacity: int | None = Field(default=None, gt=0)
+
+
 class VendorResponse(BaseModel):
     id: UUID
     shop_name: str
@@ -162,6 +170,23 @@ def _product_to_resp(p: Product, vendor: Vendor | None = None) -> ProductRespons
     )
 
 
+@router.get("/catalog/summary")
+async def get_catalog_summary(
+    service: CatalogService = Depends(get_catalog_service),
+) -> dict[str, object]:
+    vendors = await service._vendors.list_all()
+    approved = [v for v in vendors if v.approval_status.value == "approved"]
+    products = await service._products.list_active_within_budget(budget_max_centavos=10_000_000)
+    areas = sorted({v.area for v in approved if v.area.strip()})
+    categories = sorted({p.category_name for p in products if p.category_name.strip()})
+    return {
+        "vendor_count": len(approved),
+        "product_count": len(products),
+        "areas": areas,
+        "categories": categories,
+    }
+
+
 @router.get("/products", response_model=list[ProductResponse])
 async def list_public_products(
     category: str | None = None,
@@ -230,6 +255,47 @@ async def register_vendor_profile(
     return _vendor_to_resp(vendor)
 
 
+@router.patch("/vendor/profile", response_model=VendorResponse)
+async def update_my_vendor_profile(
+    payload: VendorUpdateRequest,
+    principal: AuthPrincipal = Depends(
+        require_roles(UserRole.VENDOR_OWNER, UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)
+    ),
+    service: CatalogService = Depends(get_catalog_service),
+) -> VendorResponse:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    if payload.shop_name is not None:
+        vendor.shop_name = payload.shop_name.strip()
+    if payload.description is not None:
+        vendor.description = payload.description.strip()
+    if payload.area is not None:
+        vendor.area = payload.area.strip()
+    if payload.address_line is not None:
+        vendor.address_line = payload.address_line.strip()
+    if payload.hourly_capacity is not None:
+        vendor.hourly_capacity = payload.hourly_capacity
+    await service._vendors.save(vendor)
+    return _vendor_to_resp(vendor)
+
+
+@router.get("/vendor/documents")
+async def list_vendor_documents(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[dict[str, str]]:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    docs = await service._vendor_docs.list_by_vendor(vendor.id)
+    return [
+        {
+            "id": str(d.id),
+            "doc_type": d.doc_type,
+            "file_url": d.file_url,
+            "status": d.status.value,
+        }
+        for d in docs
+    ]
+
+
 @router.post("/vendor/documents", status_code=201)
 async def submit_vendor_document(
     payload: VendorDocumentRequest,
@@ -249,8 +315,9 @@ async def list_vendor_products(
     principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
     service: CatalogService = Depends(get_catalog_service),
 ) -> list[ProductResponse]:
-    items = await service.list_vendor_products(owner_user_id=principal.user_id)
-    return [_product_to_resp(p) for p in items]
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    items = await service._products.list_by_vendor(vendor.id)
+    return [_product_to_resp(p, vendor) for p in items]
 
 
 @router.post("/vendor/products", response_model=ProductResponse, status_code=201)
