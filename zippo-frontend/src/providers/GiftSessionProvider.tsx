@@ -15,6 +15,7 @@ export type ActiveGiftRequestSummary = {
   budget: number;
   area: string;
   slot: string;
+  address?: string;
   windowStartIso: string;
   windowEndIso: string;
   runId?: string;
@@ -25,12 +26,17 @@ type GiftSessionContextValue = {
   activeRequest: ActiveGiftRequestSummary;
   topPicks: Gift[];
   lastOrder: BackendOrder | null;
+  giftNote: string;
+  hideSenderName: boolean;
+  setGiftNote: (note: string) => void;
+  setHideSenderName: (hide: boolean) => void;
   submitGiftRequest: (input: {
     occasion: string;
     relationship: string;
     budget: number;
     area: string;
     slot: string;
+    address?: string;
   }) => Promise<Gift[]>;
   setLastOrder: (order: BackendOrder | null) => void;
 };
@@ -63,6 +69,8 @@ export function GiftSessionProvider({ children }: { children: React.ReactNode })
   });
   const [topPicks, setTopPicks] = useState<Gift[]>([]);
   const [lastOrder, setLastOrder] = useState<BackendOrder | null>(null);
+  const [giftNote, setGiftNote] = useState("");
+  const [hideSenderName, setHideSenderName] = useState(false);
 
   const submitGiftRequest = useCallback(
     async (input: {
@@ -71,6 +79,7 @@ export function GiftSessionProvider({ children }: { children: React.ReactNode })
       budget: number;
       area: string;
       slot: string;
+      address?: string;
     }) => {
       const { startIso, endIso } = computeWindowForSlot(input.slot);
       const data = await apiFetch<GiftRequestResponse>("/v1/gift-requests", {
@@ -101,7 +110,17 @@ export function GiftSessionProvider({ children }: { children: React.ReactNode })
 
   return (
     <GiftSessionContext.Provider
-      value={{ activeRequest, topPicks, lastOrder, submitGiftRequest, setLastOrder }}
+      value={{
+        activeRequest,
+        topPicks,
+        lastOrder,
+        giftNote,
+        hideSenderName,
+        setGiftNote,
+        setHideSenderName,
+        submitGiftRequest,
+        setLastOrder,
+      }}
     >
       {children}
     </GiftSessionContext.Provider>

@@ -88,12 +88,48 @@ export type BackendOrder = {
   window_end: string;
   recipient_name: string;
   is_surprise: boolean;
+  product_name?: string;
+  vendor_name?: string;
+  vendor_area?: string;
+  vendor_lat?: number | null;
+  vendor_lng?: number | null;
+  recipient_address?: string;
+  recipient_lat?: number | null;
+  recipient_lng?: number | null;
+  gift_message?: string;
+  hide_sender_name?: boolean;
+  delivery_notes?: string;
+  buyer_name?: string;
   events: Array<{
     from_status: string | null;
     to_status: string;
     reason: string;
     created_at: string;
   }>;
+};
+
+export type CatalogSummary = {
+  vendor_count: number;
+  product_count: number;
+  areas: string[];
+  categories: string[];
+};
+
+export type UserAddress = {
+  id: string;
+  label: string;
+  barangay: string;
+  street_line: string;
+  landmark: string;
+  lat: number;
+  lng: number;
+};
+
+export type ServiceZoneDTO = {
+  id: string;
+  name: string;
+  base_fee_centavos: number;
+  is_active: boolean;
 };
 
 const ACCESS_TOKEN_KEY = "zippo_access_token";
