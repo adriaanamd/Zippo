@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.admin.application import AdminService
@@ -15,20 +17,45 @@ from zippo.modules.admin.infrastructure import (
     SqlAlchemyConfigVersionRepository,
     SqlAlchemyFeatureFlagRepository,
 )
-from zippo.modules.cash.infrastructure.repositories import SqlAlchemyCashRemittanceRepository
+from zippo.modules.cash.domain.models import assert_buyer_cod_limit
+from zippo.modules.cash.infrastructure.models import (
+    BuyerCodStrikeORM,
+    CodCollectionORM,
+    RiderCashBalanceORM,
+)
+from zippo.modules.cash.infrastructure.repositories import (
+    SqlAlchemyCashRemittanceRepository,
+    SqlAlchemyLedgerRepository,
+)
+from zippo.modules.catalog.infrastructure.models import ProductORM, VendorDocumentORM
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
+from zippo.modules.dispatch.infrastructure.models import (
+    DeliveryAssignmentORM,
+    RiderDocumentORM,
+    RiderLocationORM,
+    RiderShiftORM,
+)
 from zippo.modules.dispatch.infrastructure.repositories import SqlAlchemyRiderRepository
 from zippo.modules.dispatch.presentation.router import get_dispatch_service
 from zippo.modules.identity.domain.models import UserRole
+from zippo.modules.identity.infrastructure.models import UserORM
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_db_session,
     require_roles,
 )
+from zippo.modules.intelligence.infrastructure.repositories import (
+    SqlAlchemyRecommendationRunRepository,
+)
+from zippo.modules.notifications.infrastructure import NotificationORM
+from zippo.modules.orders.domain.state_machine import OrderStatus
+from zippo.modules.orders.infrastructure.models import OrderEventORM, OrderORM
 from zippo.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
+from zippo.shared.domain.exceptions import NotFoundError
+from zippo.shared.domain.value_objects import Money, uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -71,6 +98,19 @@ class ZoneCreateRequest(BaseModel):
     name: str
     base_fee_centavos: int
     polygon: list[tuple[float, float]]
+
+
+class OrderNoteRequest(BaseModel):
+    note: str
+
+
+class AdminNotificationRequest(BaseModel):
+    audience: str
+    message: str
+
+
+class CustomerStatusRequest(BaseModel):
+    is_active: bool
 
 
 @router.post("/vendors/{vendor_id}/approve")
@@ -167,6 +207,7 @@ async def update_feature_flag(
 @router.get("/overview")
 async def get_admin_overview(
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, object]:
     metrics = await service.get_metrics_dashboard()
@@ -176,24 +217,147 @@ async def get_admin_overview(
     zones = await service._dispatch.list_zones()
     configs = await service._configs.list_versions()
     audits = await service._audit.list_recent(limit=25)
+
+    users = {
+        u.id: u for u in (await session.execute(select(UserORM))).scalars().all()
+    }
+    products = {
+        p.id: p for p in (await session.execute(select(ProductORM))).scalars().all()
+    }
+    vendors_by_id = {v.id: v for v in vendors}
+
+    active_shifts = {
+        s.rider_id
+        for s in (
+            await session.execute(select(RiderShiftORM).where(RiderShiftORM.ended_at.is_(None)))
+        )
+        .scalars()
+        .all()
+    }
+    active_assignments = (
+        (
+            await session.execute(
+                select(DeliveryAssignmentORM).where(DeliveryAssignmentORM.status == "active")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    rider_active_count: dict[UUID, int] = {}
+    order_assigned_rider: dict[UUID, UUID] = {}
+    for a in active_assignments:
+        rider_active_count[a.rider_id] = rider_active_count.get(a.rider_id, 0) + 1
+        order_assigned_rider[a.order_id] = a.rider_id
+
+    rider_balances = {
+        b.rider_id: b.balance_centavos
+        for b in (await session.execute(select(RiderCashBalanceORM))).scalars().all()
+    }
+    rider_locs: dict[UUID, tuple[float, float]] = {}
+    for r in riders:
+        loc_row = (
+            await session.execute(
+                select(RiderLocationORM)
+                .where(RiderLocationORM.rider_id == r.id)
+                .order_by(RiderLocationORM.recorded_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if loc_row is not None:
+            rider_locs[r.id] = (loc_row.lat, loc_row.lng)
+
+    vendor_product_counts: dict[UUID, int] = {}
+    vendor_categories: dict[UUID, str] = {}
+    for p in products.values():
+        vendor_product_counts[p.vendor_id] = vendor_product_counts.get(p.vendor_id, 0) + 1
+        vendor_categories.setdefault(p.vendor_id, p.category_name)
+
+    vendor_docs = (await session.execute(select(VendorDocumentORM))).scalars().all()
+    vendor_docs_map: dict[UUID, list[dict[str, str]]] = {}
+    for d in vendor_docs:
+        vendor_docs_map.setdefault(d.vendor_id, []).append(
+            {"id": str(d.id), "doc_type": d.doc_type, "file_url": d.file_url, "status": d.status}
+        )
+
+    rider_docs = (await session.execute(select(RiderDocumentORM))).scalars().all()
+    rider_docs_map: dict[UUID, list[dict[str, str]]] = {}
+    for d in rider_docs:
+        rider_docs_map.setdefault(d.rider_id, []).append(
+            {"id": str(d.id), "doc_type": d.doc_type, "file_url": d.file_url, "status": d.status}
+        )
+
+    active_statuses = {
+        OrderStatus.AWAITING_VENDOR,
+        OrderStatus.ACCEPTED,
+        OrderStatus.PREPARING,
+        OrderStatus.READY,
+        OrderStatus.RIDER_ASSIGNED,
+        OrderStatus.PICKED_UP,
+        OrderStatus.NEEDS_DISPATCH,
+    }
+    active_deliveries = sum(1 for o in orders if o.status in active_statuses)
+    total_cash_held = sum(rider_balances.values())
+
+    enriched_metrics = {
+        **metrics,
+        "active_deliveries": active_deliveries,
+        "cash_held_centavos": total_cash_held,
+        "online_riders_count": len(active_shifts),
+    }
+
     return {
-        "metrics": metrics,
+        "metrics": enriched_metrics,
         "orders": [
             {
                 "id": str(o.id),
                 "order_code": o.order_code,
                 "status": o.status.value,
+                "payer_mode": o.payer_mode.value,
                 "total_centavos": o.total.centavos,
                 "recipient_name": o.recipient_name,
+                "recipient_address": o.recipient_address,
+                "recipient_lat": o.recipient_point.lat,
+                "recipient_lng": o.recipient_point.lng,
+                "buyer_name": users[o.buyer_id].full_name if o.buyer_id in users else "",
+                "vendor_name": vendors_by_id[o.vendor_id].shop_name
+                if o.vendor_id in vendors_by_id
+                else "",
+                "vendor_lat": vendors_by_id[o.vendor_id].point.lat
+                if o.vendor_id in vendors_by_id
+                else None,
+                "vendor_lng": vendors_by_id[o.vendor_id].point.lng
+                if o.vendor_id in vendors_by_id
+                else None,
+                "product_name": products[o.product_id].name if o.product_id in products else "",
+                "assigned_rider_id": str(order_assigned_rider[o.id])
+                if o.id in order_assigned_rider
+                else None,
+                "window_start": o.window.start.isoformat(),
+                "window_end": o.window.end.isoformat(),
+                "events": [
+                    {
+                        "from_status": ev.from_status.value if ev.from_status else None,
+                        "to_status": ev.to_status.value,
+                        "reason": ev.reason,
+                        "created_at": ev.created_at.isoformat(),
+                    }
+                    for ev in o.events
+                ],
             }
-            for o in orders[:20]
+            for o in orders[:50]
         ],
         "vendors": [
             {
                 "id": str(v.id),
                 "shop_name": v.shop_name,
+                "category": vendor_categories.get(v.id, "General"),
                 "area": v.area,
+                "address_line": v.address_line,
+                "lat": v.point.lat,
+                "lng": v.point.lng,
+                "product_count": vendor_product_counts.get(v.id, 0),
                 "approval_status": v.approval_status.value,
+                "documents": vendor_docs_map.get(v.id, []),
             }
             for v in vendors
         ],
@@ -201,28 +365,300 @@ async def get_admin_overview(
             {
                 "id": str(r.id),
                 "full_name": r.full_name,
+                "vehicle_type": r.vehicle_type,
                 "verification_status": r.verification_status.value,
+                "online": r.id in active_shifts,
+                "active_jobs": rider_active_count.get(r.id, 0),
+                "cash_held_centavos": rider_balances.get(r.id, 0),
+                "lat": rider_locs[r.id][0] if r.id in rider_locs else 14.835,
+                "lng": rider_locs[r.id][1] if r.id in rider_locs else 120.283,
+                "documents": rider_docs_map.get(r.id, []),
             }
             for r in riders
         ],
         "zones": [
-            {"id": str(z.id), "name": z.name, "base_fee_centavos": z.base_fee.centavos}
+            {
+                "id": str(z.id),
+                "name": z.name,
+                "base_fee_centavos": z.base_fee.centavos,
+                "polygon": z.polygon,
+                "is_active": z.is_active,
+            }
             for z in zones
         ],
         "config_versions": [
-            {"version_tag": c.version_tag, "payload": c.payload} for c in configs
+            {
+                "version_tag": c.version_tag,
+                "payload": c.payload,
+                "actor_name": users[c.created_by].full_name
+                if c.created_by and c.created_by in users
+                else "System",
+                "created_at": c.created_at.isoformat(),
+            }
+            for c in configs
         ],
         "audit_logs": [
             {
                 "id": str(e.id),
+                "actor_name": users[e.actor_id].full_name
+                if e.actor_id and e.actor_id in users
+                else "System",
                 "action": e.action,
                 "target_type": e.target_type,
                 "target_id": e.target_id,
+                "before_state": e.before_state,
+                "after_state": e.after_state,
                 "created_at": e.created_at.isoformat(),
             }
             for e in audits
         ],
     }
+
+
+@router.get("/customers")
+async def list_customers(
+    request: Request,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[dict[str, object]]:
+    base_cap_c = request.app.state.settings.default_new_buyer_cod_cap_centavos
+    all_users = (await session.execute(select(UserORM))).scalars().all()
+    buyers = [u for u in all_users if any(r.role == UserRole.BUYER.value for r in u.roles)]
+    order_counts = {
+        uid: cnt
+        for uid, cnt in (
+            await session.execute(
+                select(OrderORM.buyer_id, func.count(OrderORM.id)).group_by(OrderORM.buyer_id)
+            )
+        ).all()
+    }
+    strike_counts = {
+        uid: cnt
+        for uid, cnt in (
+            await session.execute(
+                select(BuyerCodStrikeORM.buyer_id, func.count(BuyerCodStrikeORM.id)).group_by(
+                    BuyerCodStrikeORM.buyer_id
+                )
+            )
+        ).all()
+    }
+    out: list[dict[str, object]] = []
+    for b in buyers:
+        strikes = int(strike_counts.get(b.id, 0))
+        try:
+            assert_buyer_cod_limit(
+                base_cap=Money(centavos=base_cap_c),
+                strike_count=strikes,
+                order_total=Money(centavos=0),
+            )
+            cod_blocked = False
+        except Exception:
+            cod_blocked = True
+        if strikes >= 3 or cod_blocked:
+            limit_c = 0
+        elif strikes == 2:
+            limit_c = base_cap_c // 2
+        elif strikes == 1:
+            limit_c = (base_cap_c * 2) // 3
+        else:
+            limit_c = base_cap_c
+        out.append(
+            {
+                "id": str(b.id),
+                "full_name": b.full_name,
+                "email": b.email,
+                "phone": b.phone,
+                "phone_verified": b.phone_verified,
+                "is_active": b.is_active,
+                "order_count": int(order_counts.get(b.id, 0)),
+                "strike_count": strikes,
+                "cod_limit_centavos": limit_c,
+            }
+        )
+    return out
+
+
+@router.patch("/customers/{user_id}/status")
+async def update_customer_status(
+    user_id: UUID,
+    payload: CustomerStatusRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, object]:
+    user = await session.get(UserORM, user_id)
+    if user is None:
+        raise NotFoundError("Customer not found")
+    user.is_active = payload.is_active
+    await session.flush()
+    return {"id": str(user.id), "is_active": user.is_active}
+
+
+@router.get("/cash")
+async def get_admin_cash_board(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, object]:
+    collections = (await session.execute(select(CodCollectionORM))).scalars().all()
+    balances = (await session.execute(select(RiderCashBalanceORM))).scalars().all()
+    remittances = await SqlAlchemyCashRemittanceRepository(session).list_all()
+    entries = await SqlAlchemyLedgerRepository(session).list_recent(limit=50)
+    riders = {
+        r.id: r.full_name for r in await SqlAlchemyRiderRepository(session).list_all()
+    }
+    orders = {
+        o.id: o.order_code for o in (await session.execute(select(OrderORM))).scalars().all()
+    }
+    collected_c = sum(c.amount_centavos for c in collections)
+    held_c = sum(b.balance_centavos for b in balances)
+    remitted_c = sum(r.remitted.centavos for r in remittances)
+    variance_c = sum(r.variance.centavos for r in remittances)
+    return {
+        "collected_today_centavos": collected_c,
+        "held_by_riders_centavos": held_c,
+        "active_balances_count": sum(1 for b in balances if b.balance_centavos > 0),
+        "remitted_centavos": remitted_c,
+        "reconciled_batches_count": sum(1 for r in remittances if r.status == "reconciled"),
+        "variance_centavos": variance_c,
+        "ledger_entries": [
+            {
+                "id": str(e.id),
+                "account_code": e.account_code,
+                "order_code": orders.get(e.order_id, "Remittance") if e.order_id else "Remittance",
+                "debit_centavos": e.debit.centavos,
+                "credit_centavos": e.credit.centavos,
+                "memo": e.memo,
+                "created_at": e.created_at.isoformat(),
+            }
+            for e in entries
+        ],
+        "remittances": [
+            {
+                "id": str(r.id),
+                "rider_name": riders.get(r.rider_id, str(r.rider_id)[:8]),
+                "expected_centavos": r.expected.centavos,
+                "remitted_centavos": r.remitted.centavos,
+                "variance_centavos": r.variance.centavos,
+                "status": r.status,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in remittances
+        ],
+    }
+
+
+@router.get("/intelligence")
+async def get_admin_intelligence(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, object]:
+    runs = await SqlAlchemyRecommendationRunRepository(session).list_recent_runs(limit=25)
+    flags = await service._flags.list_all()
+    zones = await service._dispatch.list_zones()
+    online_riders = await service._dispatch.list_online_verified_riders()
+    latest_cfg = await service._configs.get_latest()
+    return {
+        "config_version": latest_cfg.version_tag if latest_cfg else "v1.4",
+        "runs_count": len(runs),
+        "latest_run": runs[0] if runs else None,
+        "runs": runs,
+        "active_zones_count": len(zones),
+        "online_riders_count": len(online_riders),
+        "feature_flags": [
+            {"key": f.key, "enabled": f.enabled, "payload": f.payload} for f in flags
+        ],
+    }
+
+
+@router.get("/notifications")
+async def list_admin_notifications(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[dict[str, object]]:
+    rows = (
+        (
+            await session.execute(
+                select(NotificationORM).order_by(NotificationORM.created_at.desc()).limit(30)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": str(n.id),
+            "channel": n.channel,
+            "template": n.template,
+            "status": n.status,
+            "payload": n.payload,
+            "created_at": n.created_at.isoformat(),
+        }
+        for n in rows
+    ]
+
+
+@router.post("/notifications", status_code=201)
+async def send_admin_notification(
+    payload: AdminNotificationRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, object]:
+    all_users = (await session.execute(select(UserORM))).scalars().all()
+    aud = payload.audience.lower()
+    if "rider" in aud:
+        targets = [u for u in all_users if any(r.role == UserRole.RIDER.value for r in u.roles)]
+    elif "vendor" in aud:
+        vendor_roles = {UserRole.VENDOR_OWNER.value, UserRole.VENDOR_STAFF.value}
+        targets = [u for u in all_users if any(r.role in vendor_roles for r in u.roles)]
+    else:
+        targets = [u for u in all_users if any(r.role == UserRole.BUYER.value for r in u.roles)]
+    if not targets:
+        targets = [all_users[0]] if all_users else []
+
+    now = datetime.now(UTC)
+    created_count = 0
+    for target in targets[:10]:
+        session.add(
+            NotificationORM(
+                id=uuid7(),
+                user_id=target.id,
+                channel="push",
+                template=f"ops.broadcast.{payload.audience.lower().replace(' ', '_')}",
+                status="delivered",
+                payload={"audience": payload.audience, "message": payload.message},
+                created_at=now,
+            )
+        )
+        created_count += 1
+    await session.flush()
+    return {"queued_count": created_count, "audience": payload.audience}
+
+
+@router.post("/orders/{order_id}/note", status_code=201)
+async def add_order_support_note(
+    order_id: UUID,
+    payload: OrderNoteRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, str]:
+    order = await service._orders.get_by_id(order_id)
+    if order is None:
+        raise NotFoundError("Order not found")
+    now = datetime.now(UTC)
+    session.add(
+        OrderEventORM(
+            id=uuid7(),
+            order_id=order_id,
+            from_status=order.status.value,
+            to_status=order.status.value,
+            actor_id=principal.user_id,
+            reason=f"Ops note: {payload.note.strip()}",
+            created_at=now,
+        )
+    )
+    await session.flush()
+    return {"order_id": str(order_id), "note": payload.note.strip()}
 
 
 @router.get("/metrics")
@@ -236,13 +672,18 @@ async def get_metrics_dashboard(
 @router.get("/audit-logs")
 async def list_audit_logs(
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
     service: AdminService = Depends(get_admin_service),
 ) -> list[dict[str, object]]:
     entries = await service._audit.list_recent()
+    users = {
+        u.id: u.full_name for u in (await session.execute(select(UserORM))).scalars().all()
+    }
     return [
         {
             "id": str(e.id),
             "actor_id": str(e.actor_id) if e.actor_id else None,
+            "actor_name": users.get(e.actor_id, "System") if e.actor_id else "System",
             "action": e.action,
             "target_type": e.target_type,
             "target_id": e.target_id,
