@@ -47,8 +47,8 @@ export function PortalShell({ portal, nav, children, active, onNav }: PortalShel
           })}
         </nav>
         <div className="mt-auto flex flex-col rounded-[9px] bg-warm p-[13px] text-[9px] max-tablet:hidden">
-          <strong>Demo workspace</strong>
-          <span className="mt-1 leading-[1.4] text-muted">Simulated data · No live activity</span>
+          <strong>Live workspace</strong>
+          <span className="mt-1 leading-[1.4] text-muted">Connected to ZIPPO API · PostgreSQL</span>
         </div>
       </aside>
       <div className="min-w-0 px-[clamp(24px,4vw,55px)] pb-20 pt-[38px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-7">

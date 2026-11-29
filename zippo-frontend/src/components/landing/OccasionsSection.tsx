@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { LANDING_OCCASIONS } from "@/mock/gifts";
+import { LANDING_OCCASIONS } from "@/lib/constants/zippo";
 import { eyebrowClass, sectionHeadingClass, textButtonClass } from "@/lib/styles/primitives";
 import { ArrowIcon } from "@/components/icons/ArrowIcon";
 

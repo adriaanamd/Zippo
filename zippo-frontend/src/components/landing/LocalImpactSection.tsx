@@ -1,12 +1,21 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { apiFetch, type CatalogSummary } from "@/lib/api/client";
 import { buttonClass, eyebrowClass } from "@/lib/styles/primitives";
 import { ArrowIcon } from "@/components/icons/ArrowIcon";
 import { Brand } from "@/components/ui/Brand";
 
 export function LocalImpactSection() {
   const router = useRouter();
+  const [vendorCount, setVendorCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    void apiFetch<CatalogSummary>("/v1/catalog/summary")
+      .then((res) => setVendorCount(res.vendor_count))
+      .catch(() => setVendorCount(null));
+  }, []);
 
   return (
     <section
@@ -24,8 +33,10 @@ export function LocalImpactSection() {
         </p>
         <div className="mt-[35px] flex gap-10 max-mobile:gap-5">
           <span className="flex flex-col text-[10px] text-muted">
-            <strong className="font-serif text-[31px] font-normal text-burgundy">10</strong> sample
-            shops
+            <strong className="font-serif text-[31px] font-normal text-burgundy">
+              {vendorCount ?? "—"}
+            </strong>{" "}
+            local shops
           </span>
           <span className="flex flex-col text-[10px] text-muted">
             <strong className="font-serif text-[31px] font-normal text-burgundy">3</strong> curated

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { Role } from "@/types/role";
+import { useAuth } from "@/providers/AuthProvider";
 import { useCart } from "@/providers/CartProvider";
 import { Brand } from "@/components/ui/Brand";
 
@@ -15,7 +16,15 @@ const BUYER_NAV_CLASS = "border-0 bg-transparent text-[12px] font-semibold text-
 
 export function AppHeader({ role }: { role: Role }) {
   const router = useRouter();
+  const { user } = useAuth();
   const { cart } = useCart();
+  const initials = user?.full_name
+    ? user.full_name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((p) => p.charAt(0).toUpperCase())
+        .join("")
+    : role.charAt(0).toUpperCase();
 
   return (
     <header className="flex h-[74px] items-center gap-[70px] bg-burgundy px-[max(24px,calc((100vw-1240px)/2))] text-white max-mobile:h-[66px] max-mobile:gap-[15px] max-mobile:px-4">
@@ -56,11 +65,11 @@ export function AppHeader({ role }: { role: Role }) {
         )}
         <button
           className="h-[34px] w-[34px] rounded-full border-0 bg-[#f5d8dc] text-[10px] font-extrabold text-burgundy"
-          aria-label="Sign out of demo"
-          title="Sign out of demo"
+          aria-label="Account & sign in"
+          title="Account & sign in"
           onClick={() => router.push("/login")}
         >
-          {role === "buyer" ? "MS" : role.charAt(0).toUpperCase()}
+          {initials}
         </button>
       </div>
     </header>

@@ -66,9 +66,7 @@ export function AuthFormPanel() {
       }
       router.push(href);
     } catch (err) {
-      // Allow UI preview navigation if backend isn't booted yet while showing notice
-      setError(err instanceof ApiClientError ? err.message : "Backend offline; using preview");
-      router.push(href);
+      setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
     } finally {
       setLoading(false);
     }
