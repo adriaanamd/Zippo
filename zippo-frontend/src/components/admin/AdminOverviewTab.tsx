@@ -1,5 +1,6 @@
-import type { Order } from "@/types/order";
 import type { StatMetric } from "@/types/vendor";
+import type { AdminOverviewPayload } from "@/components/admin/AdminPortal";
+import { peso } from "@/lib/format/currency";
 import {
   cardHeadingActionClass,
   cardHeadingClass,
@@ -8,29 +9,70 @@ import {
   eyebrowClass,
   rowActionClass,
 } from "@/lib/styles/primitives";
-import { MockMap } from "@/components/ui/MockMap";
+import { DeliveryMap, type GeoMapPin } from "@/components/ui/DeliveryMap";
 import { StatCard } from "@/components/ui/StatCard";
 import { AdminOrderTable } from "@/components/admin/AdminOrderTable";
 
-const OVERVIEW_STATS: StatMetric[] = [
-  { label: "Orders today", value: "42", note: "+12% vs last Wed" },
-  { label: "Active deliveries", value: "8", note: "2 at late risk" },
-  { label: "On-time rate", value: "94.6%", note: "Above pilot target" },
-  { label: "Cash held", value: "₱18,240", note: "Across 7 riders" },
-];
-
-const MAP_PINS = ["R1", "R2", "V", "D"] as const;
-
 type AdminOverviewTabProps = {
-  lateOrders: Order[];
+  overview: AdminOverviewPayload;
   onNavigateTab: (tab: string) => void;
 };
 
-export function AdminOverviewTab({ lateOrders, onNavigateTab }: AdminOverviewTabProps) {
+export function AdminOverviewTab({ overview, onNavigateTab }: AdminOverviewTabProps) {
+  const { metrics, orders, riders, vendors, zones } = overview;
+  const activeOrders = orders.filter(
+    (o) => !["delivered", "cash_collected", "cash_remitted", "cancelled"].includes(o.status),
+  );
+
+  const stats: StatMetric[] = [
+    { label: "Total orders", value: String(metrics.total_orders), note: `${metrics.delivered_orders} delivered` },
+    {
+      label: "Active deliveries",
+      value: String(metrics.active_deliveries),
+      note: `${activeOrders.filter((o) => o.status === "needs_dispatch").length} need dispatch`,
+    },
+    {
+      label: "On-time rate",
+      value: `${(metrics.on_time_rate * 100).toFixed(1)}%`,
+      note: `Local GMV ${(metrics.local_vendor_gmv_share * 100).toFixed(0)}%`,
+    },
+    {
+      label: "Cash held",
+      value: peso(Math.round(metrics.cash_held_centavos / 100)),
+      note: `${metrics.online_riders_count} rider(s) online`,
+    },
+  ];
+
+  const pins: GeoMapPin[] = [
+    ...riders
+      .filter((r) => r.online)
+      .map((r, idx) => ({
+        label: `R${idx + 1}`,
+        title: `${r.full_name} (Online)`,
+        lat: r.lat,
+        lng: r.lng,
+        tone: "forest" as const,
+      })),
+    ...vendors.slice(0, 6).map((v) => ({
+      label: "V",
+      title: `${v.shop_name} (${v.area})`,
+      lat: v.lat,
+      lng: v.lng,
+      tone: "ochre" as const,
+    })),
+    ...activeOrders.slice(0, 4).map((o) => ({
+      label: "D",
+      title: `${o.order_code} → ${o.recipient_address}`,
+      lat: o.recipient_lat,
+      lng: o.recipient_lng,
+      tone: "burgundy" as const,
+    })),
+  ];
+
   return (
     <>
       <div className="mb-[18px] grid grid-cols-4 gap-[13px] max-mobile:grid-cols-2">
-        {OVERVIEW_STATS.map((stat) => (
+        {stats.map((stat) => (
           <StatCard key={stat.label} compact {...stat} />
         ))}
       </div>
@@ -38,7 +80,7 @@ export function AdminOverviewTab({ lateOrders, onNavigateTab }: AdminOverviewTab
         <section className={dataCardClass}>
           <div className={cardHeadingClass}>
             <div>
-              <span className={eyebrowClass()}>Mock network</span>
+              <span className={eyebrowClass()}>Live network</span>
               <h2 className="m-0 text-[23px]">Delivery activity</h2>
             </div>
             <button
@@ -48,45 +90,52 @@ export function AdminOverviewTab({ lateOrders, onNavigateTab }: AdminOverviewTab
               Open dispatch
             </button>
           </div>
-          <MockMap
+          <DeliveryMap
             variant="admin"
-            showThirdRoad
-            badge="Simulated locations"
-            pins={MAP_PINS.map((pin, i) => ({
-              label: pin,
-              style: { left: `${22 + i * 18}%`, top: `${25 + (i % 2) * 35}%` },
-            }))}
+            zones={zones.map((z) => ({ name: z.name, polygon: z.polygon }))}
+            pins={pins}
+            badge={`${metrics.online_riders_count} online rider(s) · ${vendors.length} vendors`}
           />
         </section>
         <section className={dataCardClass}>
           <div className={cardHeadingClass}>
             <div>
               <span className={eyebrowClass()}>Needs attention</span>
-              <h2 className="m-0 text-[23px]">Late-risk queue</h2>
+              <h2 className="m-0 text-[23px]">Active order queue</h2>
             </div>
-            <span className={countBadgeClass}>2</span>
+            <span className={countBadgeClass}>{activeOrders.length}</span>
           </div>
-          {lateOrders.slice(0, 3).map((order, i) => (
-            <div
-              className="grid grid-cols-[9px_1fr_auto] items-center gap-2.5 border-b border-line py-3"
-              key={order.id}
-            >
-              <i
-                className={`h-[7px] w-[7px] rounded-full ${i === 0 ? "bg-crimson" : "bg-ochre"}`}
-              />
-              <div className="flex flex-col text-[9px]">
-                <strong>
-                  {order.id} · {order.status}
-                </strong>
-                <span className="mt-[3px] text-muted">
-                  {order.vendor} · {order.window}
-                </span>
+          {activeOrders.length === 0 ? (
+            <p className="py-4 text-[10px] text-muted">No active orders in the queue.</p>
+          ) : (
+            activeOrders.slice(0, 4).map((order, i) => (
+              <div
+                className="grid grid-cols-[9px_1fr_auto] items-center gap-2.5 border-b border-line py-3"
+                key={order.id}
+              >
+                <i
+                  className={`h-[7px] w-[7px] rounded-full ${
+                    order.status === "needs_dispatch" || i === 0 ? "bg-crimson" : "bg-ochre"
+                  }`}
+                />
+                <div className="flex flex-col text-[9px]">
+                  <strong>
+                    {order.order_code} · {order.status.replaceAll("_", " ")}
+                  </strong>
+                  <span className="mt-[3px] text-muted">
+                    {order.vendor_name || "Vendor"} ·{" "}
+                    {new Date(order.window_start).toLocaleTimeString([], {
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                </div>
+                <button className={cardHeadingActionClass} onClick={() => onNavigateTab("Orders")}>
+                  Inspect
+                </button>
               </div>
-              <button className={cardHeadingActionClass} onClick={() => onNavigateTab("Orders")}>
-                Inspect
-              </button>
-            </div>
-          ))}
+            ))
+          )}
         </section>
       </div>
       <section className={`${dataCardClass} mt-[18px] max-mobile:overflow-x-auto`}>
@@ -99,7 +148,7 @@ export function AdminOverviewTab({ lateOrders, onNavigateTab }: AdminOverviewTab
             View all orders
           </button>
         </div>
-        <AdminOrderTable />
+        <AdminOrderTable orders={orders.slice(0, 8)} />
       </section>
     </>
   );
