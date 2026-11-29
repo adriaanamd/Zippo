@@ -1,32 +1,94 @@
 "use client";
 
 import { useState } from "react";
-import { RIDER_JOB_STAGES } from "@/mock/rider";
-import { buttonClass } from "@/lib/styles/primitives";
+import { RIDER_JOB_STAGES } from "@/lib/constants/zippo";
+import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { peso } from "@/lib/format/currency";
+import { useNotice } from "@/providers/NoticeProvider";
+import type { RiderAssignmentDTO } from "@/components/rider/RiderPortal";
+import { buttonClass, fieldInputClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 import { StatusPill } from "@/components/ui/StatusPill";
 
-const STAGE_COPY = [
-  "Order is ready. Confirm the order code before pickup.",
-  "You arrived. Check packaging and confirm pickup.",
-  "Deliver within the 2:30–3:30 PM window.",
-  "Collect exactly ₱610 in cash from the buyer.",
-  "Proof and cash have been recorded in this demo.",
-] as const;
+function stageIndexForOrderStatus(status: string): number {
+  switch (status) {
+    case "rider_assigned":
+      return 1;
+    case "picked_up":
+      return 2;
+    case "delivered":
+      return 3;
+    case "cash_collected":
+    case "cash_remitted":
+      return 4;
+    default:
+      return 0;
+  }
+}
 
-export function ActiveRiderJobCard() {
-  const [stage, setStage] = useState(0);
+export function ActiveRiderJobCard({
+  assignment,
+  onRefresh,
+}: {
+  assignment: RiderAssignmentDTO;
+  onRefresh: () => Promise<void>;
+}) {
+  const { showNotice } = useNotice();
+  const [busy, setBusy] = useState(false);
+  const [recipientCode, setRecipientCode] = useState("");
+  const stage = stageIndexForOrderStatus(assignment.order_status);
+  const totalPhp = Math.round(assignment.total_centavos / 100);
+
+  const handleAction = async () => {
+    setBusy(true);
+    try {
+      if (assignment.order_status === "rider_assigned") {
+        await apiFetch(`/v1/rider/jobs/${assignment.order_id}/pickup`, { method: "POST" });
+        showNotice("Pickup confirmed. Live tracking is now active.");
+      } else if (assignment.order_status === "picked_up") {
+        await apiFetch(`/v1/rider/jobs/${assignment.order_id}/deliver`, {
+          method: "POST",
+          body: JSON.stringify({
+            photo_url: `https://proofs.zippo.local/${assignment.order_code}.jpg`,
+            recipient_code: recipientCode.trim() || null,
+          }),
+        });
+        showNotice("Delivery proof recorded.");
+      } else if (assignment.order_status === "delivered") {
+        await apiFetch(`/v1/rider/jobs/${assignment.order_id}/collect-cash`, { method: "POST" });
+        showNotice(`Collected ${peso(totalPhp)} COD cash.`);
+      }
+      await onRefresh();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Unable to update delivery step.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const actionLabel =
+    assignment.order_status === "rider_assigned"
+      ? "Confirm pickup"
+      : assignment.order_status === "picked_up"
+        ? "Mark delivered"
+        : assignment.order_status === "delivered"
+          ? `Collect ${peso(totalPhp)} cash`
+          : null;
 
   return (
     <section className="rounded-[15px] border border-line bg-white p-[25px] shadow-[0_12px_30px_rgba(50,20,20,0.06)]">
       <div className="flex justify-between">
-        <StatusPill>Active job</StatusPill>
-        <strong>ZP-240117</strong>
+        <StatusPill>{assignment.order_status.replaceAll("_", " ")}</StatusPill>
+        <strong>{assignment.order_code}</strong>
       </div>
       <h2 className="my-5 text-[20px]">
-        {stage < 2 ? "Mila’s Bakehouse" : "Rizal Avenue drop-off"}
+        {stage < 2
+          ? assignment.vendor_name || "Vendor pickup"
+          : assignment.recipient_address || assignment.recipient_name}
       </h2>
-      <p>{STAGE_COPY[stage]}</p>
+      <p className="text-[11px] text-muted">
+        {assignment.vendor_name} → {assignment.recipient_name} ({assignment.recipient_address})
+      </p>
       <div className="my-[25px] grid grid-cols-5">
         {RIDER_JOB_STAGES.map((label, i) => {
           const done = i <= stage;
@@ -49,16 +111,30 @@ export function ActiveRiderJobCard() {
           );
         })}
       </div>
-      {stage < 4 ? (
-        <button className={buttonClass({ full: true })} onClick={() => setStage(stage + 1)}>
-          {RIDER_JOB_STAGES[stage + 1]}
+      {assignment.order_status === "picked_up" && (
+        <input
+          className={`${fieldInputClass} mb-3`}
+          placeholder="Optional 4-digit recipient code"
+          value={recipientCode}
+          onChange={(e) => setRecipientCode(e.target.value)}
+        />
+      )}
+      {actionLabel ? (
+        <button
+          className={buttonClass({ full: true })}
+          disabled={busy}
+          onClick={() => void handleAction()}
+        >
+          {busy ? "Updating…" : actionLabel}
         </button>
       ) : (
         <div className="flex items-center gap-2.5 rounded-[10px] bg-[#eff8f2] p-3.5 text-forest">
           <CheckIcon />
           <span className="flex flex-col text-[10px]">
             <strong>Job complete</strong>
-            <small className="mt-0.5 text-[8px]">₱610 added to your rider cash balance.</small>
+            <small className="mt-0.5 text-[8px]">
+              {peso(totalPhp)} recorded on your rider cash balance.
+            </small>
           </span>
         </div>
       )}

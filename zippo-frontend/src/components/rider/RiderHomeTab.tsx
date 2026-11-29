@@ -1,32 +1,45 @@
+import type { RiderDashboardPayload } from "@/components/rider/RiderPortal";
+import { peso } from "@/lib/format/currency";
 import { JobOfferCard } from "@/components/rider/JobOfferCard";
 import { ActiveRiderJobCard } from "@/components/rider/ActiveRiderJobCard";
 
 type RiderHomeTabProps = {
-  online: boolean;
-  jobAccepted: boolean;
-  onAcceptJob: () => void;
+  dashboard: RiderDashboardPayload;
+  onRefresh: () => Promise<void>;
   onOpenCash: () => void;
 };
 
-export function RiderHomeTab({ online, jobAccepted, onAcceptJob, onOpenCash }: RiderHomeTabProps) {
+export function RiderHomeTab({ dashboard, onRefresh, onOpenCash }: RiderHomeTabProps) {
+  const activeAssignment = dashboard.active_assignments[0] ?? null;
+  const pendingOffer = dashboard.pending_offers[0] ?? null;
+  const cashHeld = Math.round(dashboard.cash_held_centavos / 100);
+  const carryCap = Math.round(dashboard.carry_cap_centavos / 100);
+  const earningsToday = Math.round(dashboard.earnings_today_centavos / 100);
+
   return (
     <>
       <div className="my-5 grid grid-cols-3 rounded-[12px] border border-line bg-white">
         <div className="flex flex-col border-r border-line p-[17px] max-mobile:px-2 max-mobile:py-[11px]">
           <span className="text-[8px] text-muted">Jobs today</span>
-          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">4</strong>
+          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">
+            {dashboard.jobs_today}
+          </strong>
         </div>
         <div className="flex flex-col border-r border-line p-[17px] max-mobile:px-2 max-mobile:py-[11px]">
-          <span className="text-[8px] text-muted">Earnings est.</span>
-          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">₱420</strong>
+          <span className="text-[8px] text-muted">Earnings today</span>
+          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">
+            {peso(earningsToday)}
+          </strong>
         </div>
         <div className="flex flex-col p-[17px] max-mobile:px-2 max-mobile:py-[11px]">
           <span className="text-[8px] text-muted">Cash held</span>
-          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">₱1,080</strong>
-          <small className="text-[8px] text-muted">₱5,000 demo cap</small>
+          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">
+            {peso(cashHeld)}
+          </strong>
+          <small className="text-[8px] text-muted">{peso(carryCap)} carry cap</small>
         </div>
       </div>
-      {!online && (
+      {!dashboard.online && (
         <section className="my-5 rounded-[12px] border border-dashed border-[#d4ccca] bg-white p-[26px] text-center">
           <strong>You’re currently offline</strong>
           <p className="my-[7px] text-[9px] text-muted">
@@ -34,12 +47,24 @@ export function RiderHomeTab({ online, jobAccepted, onAcceptJob, onOpenCash }: R
           </p>
         </section>
       )}
-      {online && !jobAccepted && <JobOfferCard onAccept={onAcceptJob} />}
-      {jobAccepted && <ActiveRiderJobCard />}
+      {activeAssignment ? (
+        <ActiveRiderJobCard assignment={activeAssignment} onRefresh={onRefresh} />
+      ) : dashboard.online && pendingOffer ? (
+        <JobOfferCard offer={pendingOffer} onRefresh={onRefresh} />
+      ) : (
+        <section className="my-5 rounded-[12px] border border-dashed border-[#d4ccca] bg-white p-[26px] text-center">
+          <strong>No active dispatch offers</strong>
+          <p className="my-[7px] text-[9px] text-muted">
+            {dashboard.available_orders.length > 0
+              ? `${dashboard.available_orders.length} ready order(s) available in the Jobs tab.`
+              : "New delivery offers will appear here when vendors mark orders ready."}
+          </p>
+        </section>
+      )}
       <div className="mt-[15px] flex items-center justify-between rounded-[10px] border border-[#eed8af] bg-[#fff9ee] p-[15px]">
         <div className="flex flex-col text-[9px]">
           <span className="mb-[3px] text-muted">End-of-shift cash</span>
-          <strong>₱1,080 pending remittance</strong>
+          <strong>{peso(cashHeld)} pending remittance</strong>
         </div>
         <button
           className="border-0 bg-transparent text-[9px] font-bold text-burgundy"
