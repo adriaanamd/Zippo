@@ -5,8 +5,10 @@
   "scripts": {
     "dev": "npm --prefix zippo-frontend run dev",
     "dev:all": "node scripts/start-app.mjs",
-    "db:up": "docker compose -f zippo-backend/docker-compose.yml up -d --build postgres",
-    "db:down": "docker compose -f zippo-backend/docker-compose.yml stop postgres",
+    "db": "node scripts/db.mjs up",
+    "db:up": "node scripts/db.mjs up",
+    "db:down": "node scripts/db.mjs down",
+    "db:status": "node scripts/db.mjs status",
     "db:logs": "docker compose -f zippo-backend/docker-compose.yml logs -f postgres",
     "build": "npm --prefix zippo-frontend run build",
     "start": "npm --prefix zippo-frontend run start",
