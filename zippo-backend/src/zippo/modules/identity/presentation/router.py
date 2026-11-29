@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.identity.application.use_cases import AuthTokens, IdentityService
 from zippo.modules.identity.domain.models import UserRole
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_current_principal,
+    get_db_session,
     get_identity_service,
 )
+from zippo.modules.notifications.infrastructure import ConsentORM
 from zippo.shared.domain.exceptions import NotFoundError, UnauthorizedError
+from zippo.shared.domain.value_objects import uuid7
 
 router = APIRouter(prefix="/v1", tags=["identity"])
 
@@ -100,6 +105,15 @@ class AddressResponse(BaseModel):
     landmark: str
     lat: float
     lng: float
+
+
+class UpdateProfilePayload(BaseModel):
+    full_name: str | None = Field(default=None, min_length=1, max_length=255)
+    phone: str | None = None
+
+
+class ConsentUpdatePayload(BaseModel):
+    consents: dict[str, bool]
 
 
 def _to_auth_response(tokens: AuthTokens, response: Response, *, secure: bool) -> AuthResponse:
@@ -211,6 +225,75 @@ async def get_me(
         phone_verified=user.phone_verified,
         roles=sorted(r.value for r in user.roles),
     )
+
+
+@router.patch("/me", response_model=UserResponse)
+async def update_me(
+    payload: UpdateProfilePayload,
+    principal: AuthPrincipal = Depends(get_current_principal),
+    service: IdentityService = Depends(get_identity_service),
+) -> UserResponse:
+    user = await service._users.get_by_id(principal.user_id)
+    if user is None:
+        raise NotFoundError("User not found")
+    if payload.full_name is not None:
+        user.full_name = payload.full_name.strip()
+    if payload.phone is not None:
+        cleaned = payload.phone.strip() or None
+        if cleaned != user.phone:
+            user.phone = cleaned
+            user.phone_verified = False
+    await service._users.save(user)
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        phone=user.phone,
+        phone_verified=user.phone_verified,
+        roles=sorted(r.value for r in user.roles),
+    )
+
+
+@router.get("/me/consents")
+async def get_my_consents(
+    principal: AuthPrincipal = Depends(get_current_principal),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, dict[str, bool]]:
+    stmt = (
+        select(ConsentORM)
+        .where(ConsentORM.user_id == principal.user_id)
+        .order_by(ConsentORM.recorded_at.asc())
+    )
+    rows = (await session.execute(stmt)).scalars().all()
+    consents: dict[str, bool] = {
+        "order_updates": True,
+        "delivery_reminders": True,
+        "occasion_reminders": False,
+    }
+    for row in rows:
+        consents[row.purpose] = row.granted
+    return {"consents": consents}
+
+
+@router.put("/me/consents")
+async def update_my_consents(
+    payload: ConsentUpdatePayload,
+    principal: AuthPrincipal = Depends(get_current_principal),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, dict[str, bool]]:
+    now = datetime.now(UTC)
+    for purpose, granted in payload.consents.items():
+        session.add(
+            ConsentORM(
+                id=uuid7(),
+                user_id=principal.user_id,
+                purpose=purpose.strip(),
+                granted=granted,
+                recorded_at=now,
+            )
+        )
+    await session.flush()
+    return await get_my_consents(principal=principal, session=session)
 
 
 @router.get("/me/sessions", response_model=list[SessionResponse])
