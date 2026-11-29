@@ -7,9 +7,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.cash.application.use_cases import CashService
+from zippo.modules.cash.infrastructure.models import CashRemittanceORM, CodCollectionORM
 from zippo.modules.cash.infrastructure.repositories import (
     SqlAlchemyBuyerStrikeRepository,
     SqlAlchemyCashRemittanceRepository,
@@ -30,6 +32,8 @@ from zippo.modules.identity.presentation.dependencies import (
     get_event_bus,
     require_roles,
 )
+from zippo.modules.orders.domain.state_machine import OrderStatus
+from zippo.modules.orders.infrastructure.models import OrderORM
 from zippo.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
 from zippo.shared.domain.exceptions import ForbiddenError
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
@@ -146,6 +150,88 @@ async def get_rider_cash_balance(
     }
 
 
+@router.get("/rider/cash/details")
+async def get_rider_cash_details(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
+    service: CashService = Depends(get_cash_service),
+) -> dict[str, object]:
+    rider = await SqlAlchemyRiderRepository(session).get_by_user(principal.user_id)
+    if rider is None:
+        raise ForbiddenError("No rider profile")
+    bal = await service._balances.get_or_create(rider.id, carry_cap_centavos=service._carry_cap)
+    col_rows = (
+        (
+            await session.execute(
+                select(CodCollectionORM)
+                .where(CodCollectionORM.rider_id == rider.id)
+                .order_by(CodCollectionORM.collected_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    order_ids = [c.order_id for c in col_rows]
+    orders_map = (
+        {
+            o.id: o
+            for o in (
+                await session.execute(select(OrderORM).where(OrderORM.id.in_(order_ids)))
+            )
+            .scalars()
+            .all()
+        }
+        if order_ids
+        else {}
+    )
+    rem_rows = (
+        (
+            await session.execute(
+                select(CashRemittanceORM)
+                .where(CashRemittanceORM.rider_id == rider.id)
+                .order_by(CashRemittanceORM.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "balance_centavos": bal.balance.centavos,
+        "carry_cap_centavos": bal.carry_cap.centavos,
+        "exceeds_carry_cap": bal.exceeds_carry_cap,
+        "collections": [
+            {
+                "id": str(c.id),
+                "order_id": str(c.order_id),
+                "order_code": orders_map[c.order_id].order_code
+                if c.order_id in orders_map
+                else str(c.order_id)[:8],
+                "payer_mode": orders_map[c.order_id].payer_mode
+                if c.order_id in orders_map
+                else "buyer_dropoff",
+                "amount_centavos": c.amount_centavos,
+                "fee_waived": c.fee_waived,
+                "status": orders_map[c.order_id].status
+                if c.order_id in orders_map
+                else "cash_collected",
+                "collected_at": c.collected_at.isoformat(),
+            }
+            for c in col_rows
+        ],
+        "remittances": [
+            {
+                "id": str(r.id),
+                "expected_centavos": r.expected_centavos,
+                "remitted_centavos": r.remitted_centavos,
+                "variance_centavos": r.variance_centavos,
+                "status": r.status,
+                "created_at": r.created_at.isoformat(),
+            }
+            for r in rem_rows
+        ],
+    }
+
+
 @router.get("/vendor/payouts", response_model=list[PayoutResponse])
 async def list_vendor_payouts(
     principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER)),
@@ -168,3 +254,61 @@ async def list_vendor_payouts(
         )
         for p in payouts
     ]
+
+
+@router.get("/vendor/payouts/summary")
+async def get_vendor_payout_summary(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    session: AsyncSession = Depends(get_db_session),
+    service: CashService = Depends(get_cash_service),
+) -> dict[str, object]:
+    vendor = await SqlAlchemyVendorRepository(session).get_by_owner(principal.user_id)
+    if vendor is None:
+        return {
+            "eligible_centavos": 0,
+            "pending_remittance_centavos": 0,
+            "commission_centavos": 0,
+            "commission_bps": service._commission_bps,
+            "total_orders": 0,
+            "daily_totals_centavos": [0, 0, 0, 0, 0, 0, 0],
+            "payouts": [],
+        }
+    orders = await service._orders.list_by_vendor(vendor.id)
+    eligible_orders = [
+        o for o in orders if o.status in {OrderStatus.CASH_COLLECTED, OrderStatus.CASH_REMITTED}
+    ]
+    pending_orders = [
+        o for o in orders if o.status in {OrderStatus.PICKED_UP, OrderStatus.DELIVERED}
+    ]
+    gross_c = sum(o.subtotal.centavos for o in eligible_orders)
+    commission_c = (gross_c * service._commission_bps) // 10_000
+    eligible_net_c = gross_c - commission_c
+    pending_c = sum(o.subtotal.centavos for o in pending_orders)
+
+    # 7-day breakdown by weekday index (Mon=0 .. Sun=6)
+    daily = [0] * 7
+    for o in orders:
+        if o.status != OrderStatus.CANCELLED and o.created_at is not None:
+            daily[o.created_at.weekday()] += o.subtotal.centavos
+
+    payouts = await service._payouts.list_by_vendor(vendor.id)
+    return {
+        "eligible_centavos": eligible_net_c,
+        "pending_remittance_centavos": pending_c,
+        "commission_centavos": commission_c,
+        "commission_bps": service._commission_bps,
+        "total_orders": len(orders),
+        "daily_totals_centavos": daily,
+        "payouts": [
+            {
+                "id": str(p.id),
+                "period_label": p.period_label,
+                "gross_centavos": p.gross.centavos,
+                "commission_centavos": p.commission.centavos,
+                "net_centavos": p.net.centavos,
+                "status": p.status,
+                "created_at": p.created_at.isoformat(),
+            }
+            for p in payouts
+        ],
+    }
