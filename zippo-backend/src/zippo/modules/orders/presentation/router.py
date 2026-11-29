@@ -10,8 +10,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
@@ -22,6 +24,7 @@ from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyRiderRepository,
 )
 from zippo.modules.identity.domain.models import UserRole
+from zippo.modules.identity.infrastructure.models import UserORM
 from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
@@ -114,6 +117,18 @@ class OrderResponse(BaseModel):
     window_end: datetime
     recipient_name: str
     is_surprise: bool
+    product_name: str = ""
+    vendor_name: str = ""
+    vendor_area: str = ""
+    vendor_lat: float | None = None
+    vendor_lng: float | None = None
+    recipient_address: str = ""
+    recipient_lat: float | None = None
+    recipient_lng: float | None = None
+    gift_message: str = ""
+    hide_sender_name: bool = False
+    delivery_notes: str = ""
+    buyer_name: str = ""
     events: list[OrderEventDTO]
 
 
@@ -127,7 +142,16 @@ class DeliverOrderRequest(BaseModel):
     recipient_code: str | None = None
 
 
-def _to_order_resp(order: Order) -> OrderResponse:
+def _to_order_resp(
+    order: Order,
+    *,
+    product_name: str = "",
+    vendor_name: str = "",
+    vendor_area: str = "",
+    vendor_lat: float | None = None,
+    vendor_lng: float | None = None,
+    buyer_name: str = "",
+) -> OrderResponse:
     return OrderResponse(
         id=order.id,
         order_code=order.order_code,
@@ -143,6 +167,18 @@ def _to_order_resp(order: Order) -> OrderResponse:
         window_end=order.window.end,
         recipient_name=order.recipient_name,
         is_surprise=order.is_surprise,
+        product_name=product_name,
+        vendor_name=vendor_name,
+        vendor_area=vendor_area,
+        vendor_lat=vendor_lat,
+        vendor_lng=vendor_lng,
+        recipient_address=order.recipient_address,
+        recipient_lat=order.recipient_point.lat,
+        recipient_lng=order.recipient_point.lng,
+        gift_message=order.gift_message,
+        hide_sender_name=order.hide_sender_name,
+        delivery_notes=order.delivery_notes,
+        buyer_name=buyer_name,
         events=[
             OrderEventDTO(
                 from_status=e.from_status.value if e.from_status else None,
@@ -155,11 +191,55 @@ def _to_order_resp(order: Order) -> OrderResponse:
     )
 
 
+async def _enrich_orders(orders: list[Order], session: AsyncSession) -> list[OrderResponse]:
+    if not orders:
+        return []
+    product_ids = {o.product_id for o in orders}
+    vendor_ids = {o.vendor_id for o in orders}
+    buyer_ids = {o.buyer_id for o in orders}
+    prods = {
+        p.id: p
+        for p in (await session.execute(select(ProductORM).where(ProductORM.id.in_(product_ids))))
+        .scalars()
+        .all()
+    }
+    vendors = {
+        v.id: v
+        for v in (await session.execute(select(VendorORM).where(VendorORM.id.in_(vendor_ids))))
+        .scalars()
+        .all()
+    }
+    buyers = {
+        u.id: u
+        for u in (await session.execute(select(UserORM).where(UserORM.id.in_(buyer_ids))))
+        .scalars()
+        .all()
+    }
+    out: list[OrderResponse] = []
+    for o in orders:
+        p = prods.get(o.product_id)
+        v = vendors.get(o.vendor_id)
+        b = buyers.get(o.buyer_id)
+        out.append(
+            _to_order_resp(
+                o,
+                product_name=p.name if p else "",
+                vendor_name=v.shop_name if v else "",
+                vendor_area=v.area if v else "",
+                vendor_lat=v.lat if v else None,
+                vendor_lng=v.lng if v else None,
+                buyer_name=b.full_name if b else "",
+            )
+        )
+    return out
+
+
 @router.post("/orders", response_model=OrderResponse, status_code=201)
 async def create_cod_order(
     payload: CreateOrderRequest,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
     principal: AuthPrincipal = Depends(get_current_principal),
+    session: AsyncSession = Depends(get_db_session),
     service: OrderService = Depends(get_order_service),
 ) -> OrderResponse:
     order = await service.place_cod_order(
@@ -182,26 +262,28 @@ async def create_cod_order(
         budget_max_centavos=payload.budget_max_centavos,
         recipient_accepted_cod=payload.recipient_accepted_cod,
     )
-    return _to_order_resp(order)
+    return (await _enrich_orders([order], session))[0]
 
 
 @router.get("/orders", response_model=list[OrderResponse])
 async def list_my_orders(
     principal: AuthPrincipal = Depends(get_current_principal),
+    session: AsyncSession = Depends(get_db_session),
     service: OrderService = Depends(get_order_service),
 ) -> list[OrderResponse]:
     orders = await service._orders.list_by_buyer(principal.user_id)
-    return [_to_order_resp(o) for o in orders]
+    return await _enrich_orders(orders, session)
 
 
 @router.get("/orders/{order_id}", response_model=OrderResponse)
 async def get_order(
     order_id: UUID,
     principal: AuthPrincipal = Depends(get_current_principal),
+    session: AsyncSession = Depends(get_db_session),
     service: OrderService = Depends(get_order_service),
 ) -> OrderResponse:
     order = await service.get_order_for_buyer(buyer_id=principal.user_id, order_id=order_id)
-    return _to_order_resp(order)
+    return (await _enrich_orders([order], session))[0]
 
 
 @router.get("/orders/{order_id}/track")
@@ -213,6 +295,7 @@ async def track_order_sse(
 ) -> StreamingResponse:
     """SSE tracking stream; exposes live rider location ONLY after pickup (PRD FR-DEL-02)."""
     order = await service.get_order_for_buyer(buyer_id=principal.user_id, order_id=order_id)
+    vendor = await session.get(VendorORM, order.vendor_id)
     rider_loc: dict[str, float] | None = None
     if order.status == OrderStatus.PICKED_UP:
         assignment = await SqlAlchemyDeliveryAssignmentRepository(session).get_active_for_order(
@@ -228,6 +311,11 @@ async def track_order_sse(
         "order_code": order.order_code,
         "status": order.status.value,
         "rider_location": rider_loc,
+        "vendor_location": {"lat": vendor.lat, "lng": vendor.lng} if vendor else None,
+        "recipient_location": {
+            "lat": order.recipient_point.lat,
+            "lng": order.recipient_point.lng,
+        },
     }
 
     async def event_stream() -> AsyncIterator[str]:
@@ -245,7 +333,7 @@ async def list_vendor_orders(
     if vendor is None:
         return []
     orders = await SqlAlchemyOrderRepository(session).list_by_vendor(vendor.id)
-    return [_to_order_resp(o) for o in orders]
+    return await _enrich_orders(orders, session)
 
 
 @router.patch("/vendor/orders/{order_id}", response_model=OrderResponse)
@@ -253,6 +341,7 @@ async def update_vendor_order_status(
     order_id: UUID,
     payload: VendorOrderStatusRequest,
     principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    session: AsyncSession = Depends(get_db_session),
     service: OrderService = Depends(get_order_service),
 ) -> OrderResponse:
     order = await service.vendor_transition(
@@ -261,17 +350,18 @@ async def update_vendor_order_status(
         target_status=payload.status,
         reason=payload.reason,
     )
-    return _to_order_resp(order)
+    return (await _enrich_orders([order], session))[0]
 
 
 @router.post("/rider/jobs/{order_id}/pickup", response_model=OrderResponse)
 async def rider_pickup_order(
     order_id: UUID,
     principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
     service: OrderService = Depends(get_order_service),
 ) -> OrderResponse:
     order = await service.rider_pickup(rider_user_id=principal.user_id, order_id=order_id)
-    return _to_order_resp(order)
+    return (await _enrich_orders([order], session))[0]
 
 
 @router.post("/rider/jobs/{order_id}/deliver", response_model=OrderResponse)
@@ -279,6 +369,7 @@ async def rider_deliver_order(
     order_id: UUID,
     payload: DeliverOrderRequest,
     principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
     service: OrderService = Depends(get_order_service),
 ) -> OrderResponse:
     order, _ = await service.rider_deliver(
@@ -287,4 +378,4 @@ async def rider_deliver_order(
         photo_url=payload.photo_url,
         recipient_code=payload.recipient_code,
     )
-    return _to_order_resp(order)
+    return (await _enrich_orders([order], session))[0]
