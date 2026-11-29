@@ -1,11 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { StatMetric } from "@/types/vendor";
-import { VENDOR_TABS } from "@/mock/vendor";
-import { apiFetch, type BackendOrder } from "@/lib/api/client";
+import { VENDOR_TABS } from "@/lib/constants/zippo";
+import {
+  ApiClientError,
+  apiFetch,
+  type ApiUser,
+  type BackendOrder,
+  type BackendProduct,
+} from "@/lib/api/client";
+import { peso } from "@/lib/format/currency";
 import { eyebrowClass } from "@/lib/styles/primitives";
 import { PortalShell } from "@/components/layout/PortalShell";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { StatCard } from "@/components/ui/StatCard";
 import { VendorOrderInbox } from "@/components/vendor/VendorOrderInbox";
 import { PayoutSnapshot } from "@/components/vendor/PayoutSnapshot";
@@ -16,74 +25,155 @@ import { VendorPayoutsTab } from "@/components/vendor/VendorPayoutsTab";
 import { VendorOnboardingTab } from "@/components/vendor/VendorOnboardingTab";
 import { VendorSettingsTab } from "@/components/vendor/VendorSettingsTab";
 
-export function VendorPortal() {
-  const [tab, setTab] = useState("Overview");
-  const [accepted, setAccepted] = useState(false);
-  const [storeOpen, setStoreOpen] = useState(true);
-  const [productAdded, setProductAdded] = useState(false);
-  const [shopName, setShopName] = useState("Mila’s Bakehouse");
-  const [liveOrders, setLiveOrders] = useState<BackendOrder[]>([]);
+export type VendorProfileDTO = {
+  id: string;
+  shop_name: string;
+  description: string;
+  area: string;
+  address_line: string;
+  lat: number;
+  lng: number;
+  hourly_capacity: number;
+  is_local: boolean;
+  approval_status: string;
+  reliability_score: number;
+};
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        const [profile, orders] = await Promise.all([
-          apiFetch<{ shop_name: string }>("/v1/vendor/profile"),
-          apiFetch<BackendOrder[]>("/v1/vendor/orders"),
-        ]);
-        if (active) {
-          setShopName(profile.shop_name);
-          setLiveOrders(orders);
-        }
-      } catch {
-        // Fallback to sample vendor portal state when unauthenticated or offline
-      }
+export type VendorDocumentDTO = {
+  id: string;
+  doc_type: string;
+  file_url: string;
+  status: string;
+};
+
+export type VendorPayoutSummaryDTO = {
+  eligible_centavos: number;
+  pending_remittance_centavos: number;
+  commission_centavos: number;
+  commission_bps: number;
+  total_orders: number;
+  daily_totals_centavos: number[];
+  payouts: Array<{
+    id: string;
+    period_label: string;
+    gross_centavos: number;
+    commission_centavos: number;
+    net_centavos: number;
+    status: string;
+    created_at: string;
+  }>;
+};
+
+export function VendorPortal() {
+  const router = useRouter();
+  const [tab, setTab] = useState("Overview");
+  const [storeOpen, setStoreOpen] = useState(true);
+  const [vendor, setVendor] = useState<VendorProfileDTO | null>(null);
+  const [orders, setOrders] = useState<BackendOrder[]>([]);
+  const [products, setProducts] = useState<BackendProduct[]>([]);
+  const [documents, setDocuments] = useState<VendorDocumentDTO[]>([]);
+  const [payoutSummary, setPayoutSummary] = useState<VendorPayoutSummaryDTO | null>(null);
+  const [me, setMe] = useState<ApiUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadVendorData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [profileRes, ordersRes, productsRes, docsRes, payoutsRes, meRes] = await Promise.all([
+        apiFetch<VendorProfileDTO>("/v1/vendor/profile"),
+        apiFetch<BackendOrder[]>("/v1/vendor/orders"),
+        apiFetch<BackendProduct[]>("/v1/vendor/products"),
+        apiFetch<VendorDocumentDTO[]>("/v1/vendor/documents"),
+        apiFetch<VendorPayoutSummaryDTO>("/v1/vendor/payouts/summary"),
+        apiFetch<ApiUser>("/v1/me"),
+      ]);
+      setVendor(profileRes);
+      setOrders(ordersRes);
+      setProducts(productsRes);
+      setDocuments(docsRes);
+      setPayoutSummary(payoutsRes);
+      setMe(meRes);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError && (err.status === 401 || err.status === 403)
+          ? "Sign in with a Vendor account to manage your shop, products, and orders."
+          : err instanceof ApiClientError
+            ? err.message
+            : "Unable to load vendor workspace.",
+      );
+    } finally {
+      setLoading(false);
     }
-    void load();
-    return () => {
-      active = false;
-    };
   }, []);
 
-  const handleAcceptFirst = async () => {
-    setAccepted(true);
-    const awaiting = liveOrders.find((o) => o.status === "awaiting_vendor");
-    if (!awaiting) return;
-    try {
-      await apiFetch(`/v1/vendor/orders/${awaiting.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ status: "accepted", reason: "Accepted in vendor portal" }),
-      });
-    } catch {
-      // ignore offline error
-    }
+  useEffect(() => {
+    void loadVendorData();
+  }, [loadVendorData]);
+
+  const handleTransitionOrder = async (orderId: string, status: string, reason = "") => {
+    await apiFetch(`/v1/vendor/orders/${orderId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status, reason }),
+    });
+    await loadVendorData();
   };
 
-  const newCount = liveOrders.length
-    ? String(liveOrders.filter((o) => o.status === "awaiting_vendor").length)
-    : accepted
-      ? "2"
-      : "3";
+  if (loading && !vendor) {
+    return (
+      <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
+        <p className="text-[12px] text-muted">Loading vendor workspace…</p>
+      </PortalShell>
+    );
+  }
+
+  if (error || !vendor) {
+    return (
+      <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
+        <EmptyState
+          title="Vendor sign-in required"
+          copy={error ?? "Sign in with your vendor account to access the Vendor Centre."}
+          action="Go to sign in"
+          onAction={() => router.push("/login")}
+        />
+      </PortalShell>
+    );
+  }
+
+  const awaitingCount = orders.filter((o) => o.status === "awaiting_vendor").length;
+  const preparingCount = orders.filter(
+    (o) => o.status === "accepted" || o.status === "preparing",
+  ).length;
+  const readyCount = orders.filter((o) => o.status === "ready").length;
+  const activeSalesCentavos = orders
+    .filter((o) => o.status !== "cancelled")
+    .reduce((sum, o) => sum + o.subtotal_centavos, 0);
 
   const stats: StatMetric[] = [
-    { label: "New orders", value: newCount, note: "Needs attention" },
-    { label: "Preparing", value: accepted ? "5" : "4", note: "In progress" },
-    { label: "Ready", value: "2", note: "For rider pickup" },
-    { label: "Today’s sales", value: "₱8,420", note: "12 accepted" },
+    { label: "New orders", value: String(awaitingCount), note: "Needs attention" },
+    { label: "Preparing", value: String(preparingCount), note: "In progress" },
+    { label: "Ready", value: String(readyCount), note: "For rider pickup" },
+    {
+      label: "Order volume",
+      value: peso(Math.round(activeSalesCentavos / 100)),
+      note: `${orders.filter((o) => o.status !== "cancelled").length} active/completed`,
+    },
   ];
 
   return (
     <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
       <div className="mb-7 flex items-start justify-between max-mobile:flex-col">
         <div>
-          <span className={eyebrowClass()}>{shopName} · Verified shop</span>
+          <span className={eyebrowClass()}>
+            {vendor.shop_name} · {vendor.approval_status.replaceAll("_", " ")}
+          </span>
           <h1 className="mb-[7px] font-serif text-[34px] font-normal">
-            {tab === "Overview" ? `Good afternoon, ${shopName.split(" ")[0]}` : tab}
+            {tab === "Overview" ? `Welcome, ${vendor.shop_name}` : tab}
           </h1>
           <p className="text-[10px] text-muted">
             {tab === "Overview"
-              ? "Your store is accepting up to 4 more orders this hour."
+              ? `Hourly capacity: ${vendor.hourly_capacity} orders/hour · ${vendor.area}`
               : `Manage your ${tab.toLowerCase()} and keep buyers updated.`}
           </p>
         </div>
@@ -107,23 +197,36 @@ export function VendorPortal() {
             ))}
           </div>
           <div className="grid grid-cols-[1.5fr_1fr] gap-[18px] max-tablet:grid-cols-1 max-mobile:grid-cols-1">
-            <VendorOrderInbox accepted={accepted} onAccept={() => void handleAcceptFirst()} />
-            <PayoutSnapshot />
+            <VendorOrderInbox orders={orders} onTransition={handleTransitionOrder} />
+            <PayoutSnapshot summary={payoutSummary} />
           </div>
         </>
       )}
       {tab === "Orders" && (
-        <VendorOrdersTab accepted={accepted} onAccept={() => void handleAcceptFirst()} />
+        <VendorOrdersTab orders={orders} onTransition={handleTransitionOrder} />
       )}
       {tab === "Products" && (
-        <VendorProductsTab added={productAdded} onSaveProduct={() => setProductAdded(true)} />
+        <VendorProductsTab products={products} onRefresh={loadVendorData} />
       )}
       {tab === "Store" && (
-        <VendorStoreTab storeOpen={storeOpen} onToggleStore={() => setStoreOpen(!storeOpen)} />
+        <VendorStoreTab
+          vendor={vendor}
+          documents={documents}
+          storeOpen={storeOpen}
+          onToggleStore={() => setStoreOpen(!storeOpen)}
+          onSaved={loadVendorData}
+        />
       )}
-      {tab === "Payouts" && <VendorPayoutsTab />}
-      {tab === "Onboarding" && <VendorOnboardingTab />}
-      {tab === "Settings" && <VendorSettingsTab />}
+      {tab === "Payouts" && <VendorPayoutsTab summary={payoutSummary} />}
+      {tab === "Onboarding" && (
+        <VendorOnboardingTab
+          vendor={vendor}
+          documents={documents}
+          productCount={products.length}
+          onRefresh={loadVendorData}
+        />
+      )}
+      {tab === "Settings" && <VendorSettingsTab me={me} />}
     </PortalShell>
   );
 }

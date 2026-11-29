@@ -1,6 +1,9 @@
 "use client";
 
-import { VENDOR_VERIFICATIONS } from "@/mock/vendor";
+import { useState } from "react";
+import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { useNotice } from "@/providers/NoticeProvider";
+import type { VendorDocumentDTO, VendorProfileDTO } from "@/components/vendor/VendorPortal";
 import {
   buttonClass,
   dataCardClass,
@@ -13,11 +16,50 @@ import {
 import { CheckIcon } from "@/components/icons/CheckIcon";
 
 type VendorStoreTabProps = {
+  vendor: VendorProfileDTO;
+  documents: VendorDocumentDTO[];
   storeOpen: boolean;
   onToggleStore: () => void;
+  onSaved: () => Promise<void>;
 };
 
-export function VendorStoreTab({ storeOpen, onToggleStore }: VendorStoreTabProps) {
+export function VendorStoreTab({
+  vendor,
+  documents,
+  storeOpen,
+  onToggleStore,
+  onSaved,
+}: VendorStoreTabProps) {
+  const { showNotice } = useNotice();
+  const [shopName, setShopName] = useState(vendor.shop_name);
+  const [area, setArea] = useState(vendor.area);
+  const [description, setDescription] = useState(vendor.description);
+  const [addressLine, setAddressLine] = useState(vendor.address_line);
+  const [hourlyCapacity, setHourlyCapacity] = useState(vendor.hourly_capacity);
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await apiFetch("/v1/vendor/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          shop_name: shopName,
+          area,
+          description,
+          address_line: addressLine,
+          hourly_capacity: hourlyCapacity,
+        }),
+      });
+      showNotice("Store profile updated.");
+      await onSaved();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to save store profile.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className={settingsLayoutClass}>
       <section className={dataCardClass}>
@@ -26,36 +68,57 @@ export function VendorStoreTab({ storeOpen, onToggleStore }: VendorStoreTabProps
         <div className="grid grid-cols-2 gap-x-4 max-mobile:grid-cols-1">
           <label className={fieldLabelClass}>
             Shop name
-            <input className={fieldInputClass} defaultValue="Mila’s Bakehouse" />
+            <input
+              className={fieldInputClass}
+              value={shopName}
+              onChange={(e) => setShopName(e.target.value)}
+            />
           </label>
           <label className={fieldLabelClass}>
-            Phone
-            <input className={fieldInputClass} defaultValue="+63 917 ••• 6612" />
+            Area
+            <input
+              className={fieldInputClass}
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+            />
           </label>
           <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
             Description
             <textarea
               className={`${fieldInputClass} min-h-[100px]`}
-              defaultValue="Celebration cakes and pastries baked in small batches in Olongapo City."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
             />
           </label>
           <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
             Address
             <input
               className={fieldInputClass}
-              defaultValue="Rizal Avenue, East Bajac-Bajac, Olongapo City"
+              value={addressLine}
+              onChange={(e) => setAddressLine(e.target.value)}
             />
           </label>
           <label className={fieldLabelClass}>
-            Weekday hours
-            <input className={fieldInputClass} defaultValue="8:00 AM – 7:00 PM" />
+            Orders per hour
+            <input
+              className={fieldInputClass}
+              type="number"
+              value={hourlyCapacity}
+              onChange={(e) => setHourlyCapacity(Number(e.target.value))}
+            />
           </label>
           <label className={fieldLabelClass}>
-            Orders per hour
-            <input className={fieldInputClass} type="number" defaultValue="8" />
+            Reliability score
+            <input className={fieldInputClass} value={vendor.reliability_score.toFixed(2)} readOnly />
           </label>
         </div>
-        <button className={buttonClass({ className: "mt-[25px]" })}>Save store profile</button>
+        <button
+          className={buttonClass({ className: "mt-[25px]" })}
+          disabled={saving}
+          onClick={() => void handleSave()}
+        >
+          {saving ? "Saving…" : "Save store profile"}
+        </button>
       </section>
       <aside className={dataCardClass}>
         <span className={eyebrowClass()}>Operations</span>
@@ -75,7 +138,9 @@ export function VendorStoreTab({ storeOpen, onToggleStore }: VendorStoreTabProps
           <div className="flex flex-col text-[10px]">
             <strong>{storeOpen ? "Open for orders" : "Temporarily paused"}</strong>
             <span className={`mt-[3px] text-[8px] ${storeOpen ? "text-[#5b7464]" : "text-muted"}`}>
-              {storeOpen ? "4 slots available this hour" : "Buyers cannot place new orders"}
+              {storeOpen
+                ? `${vendor.hourly_capacity} orders/hour capacity`
+                : "Buyers cannot place new orders"}
             </span>
           </div>
         </div>
@@ -86,16 +151,26 @@ export function VendorStoreTab({ storeOpen, onToggleStore }: VendorStoreTabProps
           {storeOpen ? "Pause store" : "Reopen store"}
         </button>
         <hr className="my-[22px] border-0 border-t border-line" />
-        <h3>Verification</h3>
-        {VENDOR_VERIFICATIONS.map((doc) => (
-          <div className={documentRowClass} key={doc.title}>
-            <CheckIcon />
-            <span className="flex flex-col text-[9px]">
-              <strong>{doc.title}</strong>
-              <small className="mt-[3px] text-[7px] text-muted">{doc.note}</small>
-            </span>
-          </div>
-        ))}
+        <h3>Verification ({vendor.approval_status.replaceAll("_", " ")})</h3>
+        {documents.length === 0 ? (
+          <p className="text-[9px] text-muted">
+            {vendor.approval_status === "approved"
+              ? "Shop verified by operations."
+              : "No verification documents uploaded yet."}
+          </p>
+        ) : (
+          documents.map((doc) => (
+            <div className={documentRowClass} key={doc.id}>
+              <CheckIcon />
+              <span className="flex flex-col text-[9px]">
+                <strong>{doc.doc_type}</strong>
+                <small className="mt-[3px] text-[7px] text-muted">
+                  {doc.status.replaceAll("_", " ")}
+                </small>
+              </span>
+            </div>
+          ))
+        )}
       </aside>
     </div>
   );
