@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { OCCASION_OPTIONS, RELATIONSHIP_OPTIONS } from "@/mock/wizard";
+import { OCCASION_OPTIONS, RELATIONSHIP_OPTIONS } from "@/lib/constants/zippo";
+import { ApiClientError } from "@/lib/api/client";
 import { useGiftSession } from "@/providers/GiftSessionProvider";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
@@ -30,17 +31,28 @@ export function GiftWizard() {
   const [budget, setBudget] = useState(700);
   const [area, setArea] = useState("East Bajac-Bajac");
   const [slot, setSlot] = useState("2:00–3:00 PM");
+  const [address, setAddress] = useState("");
+  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [submitting, setSubmitting] = useState(false);
 
   const handleFinish = async () => {
     setSubmitting(true);
     try {
-      await submitGiftRequest({ occasion, relationship, budget, area, slot });
-    } catch {
-      showNotice("Backend offline — showing local fallback gift catalog.");
+      await submitGiftRequest({
+        occasion,
+        relationship,
+        budget,
+        area,
+        slot,
+        address: address.trim() || undefined,
+      });
+      router.push("/app/recommendations");
+    } catch (err) {
+      showNotice(
+        err instanceof ApiClientError ? err.message : "Unable to load gift recommendations.",
+      );
     } finally {
       setSubmitting(false);
-      router.push("/app/recommendations");
     }
   };
 
@@ -94,7 +106,16 @@ export function GiftWizard() {
         )}
         {step === 3 && <BudgetStep budget={budget} onChange={setBudget} />}
         {step === 4 && (
-          <DeliveryStep area={area} slot={slot} onAreaChange={setArea} onSlotChange={setSlot} />
+          <DeliveryStep
+            area={area}
+            slot={slot}
+            address={address}
+            date={date}
+            onAreaChange={setArea}
+            onSlotChange={setSlot}
+            onAddressChange={setAddress}
+            onDateChange={setDate}
+          />
         )}
         {step === 5 && (
           <ReviewStep

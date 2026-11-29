@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Gift, GiftCategory } from "@/types/gift";
-import { GIFT_CATEGORIES } from "@/mock/gifts";
-import { apiFetch, mapBackendProduct, type BackendProduct } from "@/lib/api/client";
+import { GIFT_CATEGORIES } from "@/lib/constants/zippo";
+import { ApiClientError, apiFetch, mapBackendProduct, type BackendProduct } from "@/lib/api/client";
 import { useCart } from "@/providers/CartProvider";
 import { useGiftSession } from "@/providers/GiftSessionProvider";
 import { buttonClass, eyebrowClass, sectionHeadingClass } from "@/lib/styles/primitives";
@@ -17,18 +17,20 @@ export function RecommendationsView() {
   const { activeRequest, topPicks, submitGiftRequest } = useGiftSession();
   const [category, setCategory] = useState<GiftCategory>("All");
   const [catalog, setCatalog] = useState<Gift[]>([]);
-  const [usingLiveApi, setUsingLiveApi] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     async function load() {
+      setLoading(true);
+      setError(null);
       try {
         const products = await apiFetch<BackendProduct[]>(
           `/v1/products?budget_max_centavos=${Math.round(activeRequest.budget * 100)}`,
         );
-        if (active && products.length > 0) {
+        if (active) {
           setCatalog(products.map(mapBackendProduct));
-          setUsingLiveApi(true);
         }
         if (active && topPicks.length === 0) {
           await submitGiftRequest({
@@ -39,8 +41,16 @@ export function RecommendationsView() {
             slot: activeRequest.slot,
           });
         }
-      } catch {
-        // Keep local fallback catalog if FastAPI is not running
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof ApiClientError
+              ? err.message
+              : "Unable to load recommendations from the ZIPPO API.",
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
       }
     }
     void load();
@@ -87,9 +97,11 @@ export function RecommendationsView() {
         <div className="flex flex-col text-[11px]">
           <strong>Every pick respects your ₱{activeRequest.budget} product budget.</strong>
           <span className="mt-0.5 text-muted">
-            {usingLiveApi
-              ? "Live M1 filter + M2 fairness ranking from FastAPI backend."
-              : "Start the backend to load the live catalog and M1/M2 ranking."}
+            {error
+              ? error
+              : loading
+                ? "Filtering eligible gifts and ranking across local shops…"
+                : "Live M1 filter + M2 fairness ranking from ZIPPO API."}
           </span>
         </div>
       </div>
@@ -100,9 +112,7 @@ export function RecommendationsView() {
             <h2 className="m-0 font-serif text-[38px] font-normal">Your best matches</h2>
           </div>
           <p className="m-0 text-[12px] text-muted">
-            {usingLiveApi
-              ? "Ranked across diverse local Olongapo shops"
-              : "Available from local shops in the database"}
+            Ranked across diverse local Olongapo shops
           </p>
         </div>
         <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">

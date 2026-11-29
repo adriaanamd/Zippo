@@ -1,6 +1,6 @@
 import { peso } from "@/lib/format/currency";
 import { eyebrowClass } from "@/lib/styles/primitives";
-import { BUDGET_PRESETS } from "@/mock/wizard";
+import { BUDGET_PRESETS } from "@/lib/constants/zippo";
 
 type BudgetStepProps = {
   budget: number;

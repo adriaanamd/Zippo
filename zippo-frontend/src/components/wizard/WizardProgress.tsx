@@ -1,4 +1,4 @@
-import { WIZARD_STEP_LABELS } from "@/mock/wizard";
+import { WIZARD_STEP_LABELS } from "@/lib/constants/zippo";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 
 export function WizardProgress({ step }: { step: number }) {
