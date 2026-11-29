@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zippo.modules.cash.infrastructure.models import RiderCashBalanceORM
+from zippo.modules.catalog.infrastructure.models import VendorORM
 from zippo.modules.dispatch.application.use_cases import DispatchService
+from zippo.modules.dispatch.infrastructure.models import DeliveryAssignmentORM
 from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDeliveryAssignmentRepository,
     SqlAlchemyDispatchOfferRepository,
@@ -20,6 +24,7 @@ from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyServiceZoneRepository,
 )
 from zippo.modules.identity.domain.models import UserRole
+from zippo.modules.identity.infrastructure.models import UserORM
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_db_session,
@@ -27,6 +32,9 @@ from zippo.modules.identity.presentation.dependencies import (
     require_roles,
 )
 from zippo.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
+from zippo.modules.orders.domain.state_machine import OrderStatus
+from zippo.modules.orders.infrastructure.models import OrderEventORM, OrderORM
+from zippo.shared.domain.value_objects import uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
 router = APIRouter(prefix="/v1", tags=["dispatch"])
@@ -58,6 +66,12 @@ class RiderProfileRequest(BaseModel):
     full_name: str
     vehicle_type: str = "motorcycle"
     capacity_units: int = 4
+
+
+class RiderProfileUpdateRequest(BaseModel):
+    full_name: str | None = None
+    vehicle_type: str | None = None
+    capacity_units: int | None = None
 
 
 class RiderShiftRequest(BaseModel):
@@ -141,29 +155,248 @@ async def post_rider_location(
     return {"ping_id": str(ping.id), "recorded_at": ping.recorded_at.isoformat()}
 
 
+@router.get("/rider/profile")
+async def get_rider_profile(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> dict[str, object]:
+    rider = await service._require_rider_by_user(principal.user_id)
+    user = await session.get(UserORM, principal.user_id)
+    docs = await service._rider_docs.list_by_rider(rider.id)
+    return {
+        "id": str(rider.id),
+        "full_name": rider.full_name,
+        "phone": user.phone if user else None,
+        "vehicle_type": rider.vehicle_type,
+        "capacity_units": rider.capacity_units,
+        "verification_status": rider.verification_status.value,
+        "documents": [
+            {
+                "id": str(d.id),
+                "doc_type": d.doc_type,
+                "file_url": d.file_url,
+                "status": d.status.value,
+                "expires_at": d.expires_at.isoformat() if d.expires_at else None,
+            }
+            for d in docs
+        ],
+    }
+
+
+@router.patch("/rider/profile")
+async def update_rider_profile(
+    payload: RiderProfileUpdateRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> dict[str, object]:
+    rider = await service._require_rider_by_user(principal.user_id)
+    if payload.full_name is not None and payload.full_name.strip():
+        rider.full_name = payload.full_name.strip()
+    if payload.vehicle_type is not None and payload.vehicle_type.strip():
+        rider.vehicle_type = payload.vehicle_type.strip()
+    if payload.capacity_units is not None and payload.capacity_units > 0:
+        rider.capacity_units = payload.capacity_units
+    await service._riders.save(rider)
+    return {
+        "id": str(rider.id),
+        "full_name": rider.full_name,
+        "vehicle_type": rider.vehicle_type,
+        "capacity_units": rider.capacity_units,
+        "verification_status": rider.verification_status.value,
+    }
+
+
 @router.get("/rider/dashboard")
 async def get_rider_dashboard(
     principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
     service: DispatchService = Depends(get_dispatch_service),
 ) -> dict[str, object]:
     rider = await service._require_rider_by_user(principal.user_id)
     shift = await service._shifts.get_active_shift(rider.id)
     offers = await service._offers.list_pending_for_rider(rider.id)
     assignments = await service._assignments.list_active_for_rider(rider.id)
+    bal_row = await session.get(RiderCashBalanceORM, rider.id)
+    carry_cap = bal_row.carry_cap_centavos if bal_row else 500_000
+    cash_held = bal_row.balance_centavos if bal_row else 0
+
+    # Completed assignments for history + today stats
+    completed_rows = (
+        (
+            await session.execute(
+                select(DeliveryAssignmentORM)
+                .where(
+                    DeliveryAssignmentORM.rider_id == rider.id,
+                    DeliveryAssignmentORM.status == "completed",
+                )
+                .order_by(DeliveryAssignmentORM.completed_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Available ready orders with no active assignment
+    ready_orders = (
+        (
+            await session.execute(
+                select(OrderORM).where(
+                    OrderORM.status.in_(
+                        [OrderStatus.READY.value, OrderStatus.NEEDS_DISPATCH.value]
+                    )
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    active_assigned_order_ids = {
+        row.order_id
+        for row in (
+            await session.execute(
+                select(DeliveryAssignmentORM).where(DeliveryAssignmentORM.status == "active")
+            )
+        )
+        .scalars()
+        .all()
+    }
+    available_orders = [o for o in ready_orders if o.id not in active_assigned_order_ids]
+
+    order_ids = (
+        {o.order_id for o in offers}
+        | {a.order_id for a in assignments}
+        | {c.order_id for c in completed_rows}
+        | {o.id for o in available_orders}
+    )
+    orders_map = (
+        {
+            o.id: o
+            for o in (
+                await session.execute(select(OrderORM).where(OrderORM.id.in_(order_ids)))
+            )
+            .scalars()
+            .all()
+        }
+        if order_ids
+        else {}
+    )
+    vendor_ids = {o.vendor_id for o in orders_map.values()}
+    vendors_map = (
+        {
+            v.id: v
+            for v in (
+                await session.execute(select(VendorORM).where(VendorORM.id.in_(vendor_ids)))
+            )
+            .scalars()
+            .all()
+        }
+        if vendor_ids
+        else {}
+    )
+
+    def _order_summary(oid: UUID) -> dict[str, object]:
+        o = orders_map.get(oid)
+        v = vendors_map.get(o.vendor_id) if o else None
+        return {
+            "order_code": o.order_code if o else str(oid)[:8],
+            "order_status": o.status if o else "",
+            "vendor_name": v.shop_name if v else "",
+            "vendor_area": v.area if v else "",
+            "vendor_address": v.address_line if v else "",
+            "recipient_name": o.recipient_name if o else "",
+            "recipient_address": o.recipient_address if o else "",
+            "window_start": o.window_start.isoformat() if o else None,
+            "window_end": o.window_end.isoformat() if o else None,
+            "delivery_fee_centavos": o.delivery_fee_centavos if o else 0,
+            "total_centavos": o.total_centavos if o else 0,
+            "payer_mode": o.payer_mode if o else "buyer_dropoff",
+        }
+
+    today = datetime.now(UTC).date()
+    jobs_today = await service._assignments.count_today_for_rider(rider.id)
+    earnings_today = sum(
+        (orders_map[c.order_id].delivery_fee_centavos if c.order_id in orders_map else 0)
+        for c in completed_rows
+        if c.completed_at and c.completed_at.date() == today
+    )
+
     return {
         "rider_id": str(rider.id),
         "full_name": rider.full_name,
         "verification_status": rider.verification_status.value,
         "online": shift is not None,
+        "jobs_today": jobs_today,
+        "earnings_today_centavos": earnings_today,
+        "cash_held_centavos": cash_held,
+        "carry_cap_centavos": carry_cap,
         "pending_offers": [
-            {"id": str(o.id), "order_id": str(o.order_id), "status": o.status.value}
+            {
+                "id": str(o.id),
+                "order_id": str(o.order_id),
+                "status": o.status.value,
+                "expires_at": o.expires_at.isoformat(),
+                **_order_summary(o.order_id),
+            }
             for o in offers
         ],
         "active_assignments": [
-            {"id": str(a.id), "order_id": str(a.order_id), "status": a.status.value}
+            {
+                "id": str(a.id),
+                "order_id": str(a.order_id),
+                "status": a.status.value,
+                **_order_summary(a.order_id),
+            }
             for a in assignments
         ],
+        "available_orders": [
+            {
+                "order_id": str(o.id),
+                **_order_summary(o.id),
+            }
+            for o in available_orders
+        ],
+        "completed_jobs": [
+            {
+                "id": str(c.id),
+                "order_id": str(c.order_id),
+                "completed_at": c.completed_at.isoformat() if c.completed_at else None,
+                **_order_summary(c.order_id),
+            }
+            for c in completed_rows
+        ],
     }
+
+
+@router.post("/rider/jobs/{order_id}/claim")
+async def claim_ready_order(
+    order_id: UUID,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> dict[str, str]:
+    rider = await service._require_rider_by_user(principal.user_id)
+    rider.assert_eligible_for_shift()
+    assignment = await service.reassign_order(order_id=order_id, new_rider_id=rider.id)
+    order_row = await session.get(OrderORM, order_id)
+    if order_row is not None and order_row.status in {
+        OrderStatus.READY.value,
+        OrderStatus.NEEDS_DISPATCH.value,
+    }:
+        prev = order_row.status
+        order_row.status = OrderStatus.RIDER_ASSIGNED.value
+        session.add(
+            OrderEventORM(
+                id=uuid7(),
+                order_id=order_id,
+                from_status=prev,
+                to_status=OrderStatus.RIDER_ASSIGNED.value,
+                actor_id=principal.user_id,
+                reason="Rider claimed available delivery",
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.flush()
+    return {"assignment_id": str(assignment.id), "order_id": str(order_id)}
 
 
 @router.get("/rider/offers", response_model=list[OfferResponse])
@@ -188,9 +421,29 @@ async def list_pending_offers(
 async def accept_rider_offer(
     offer_id: UUID,
     principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
     service: DispatchService = Depends(get_dispatch_service),
 ) -> dict[str, str]:
     assignment = await service.accept_offer(user_id=principal.user_id, offer_id=offer_id)
+    order_row = await session.get(OrderORM, assignment.order_id)
+    if order_row is not None and order_row.status in {
+        OrderStatus.READY.value,
+        OrderStatus.NEEDS_DISPATCH.value,
+    }:
+        prev = order_row.status
+        order_row.status = OrderStatus.RIDER_ASSIGNED.value
+        session.add(
+            OrderEventORM(
+                id=uuid7(),
+                order_id=assignment.order_id,
+                from_status=prev,
+                to_status=OrderStatus.RIDER_ASSIGNED.value,
+                actor_id=principal.user_id,
+                reason="Rider accepted dispatch offer",
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.flush()
     return {"assignment_id": str(assignment.id), "order_id": str(assignment.order_id)}
 
 
