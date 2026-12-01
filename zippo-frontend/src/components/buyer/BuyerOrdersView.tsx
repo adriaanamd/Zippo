@@ -73,9 +73,14 @@ export function BuyerOrdersView() {
     if (!activeOrder) return;
     let active = true;
     const orderId = activeOrder.id;
-    const isTerminal = ["delivered", "cash_collected", "cash_remitted", "cancelled"].includes(
-      activeOrder.status,
-    );
+    const isTerminal = [
+      "delivered",
+      "cash_collected",
+      "cash_remitted",
+      "cancelled",
+      "refused_at_door",
+      "failed_delivery",
+    ].includes(activeOrder.status);
 
     async function pollTrack() {
       try {

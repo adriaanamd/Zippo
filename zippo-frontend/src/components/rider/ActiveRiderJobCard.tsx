@@ -38,6 +38,15 @@ export function ActiveRiderJobCard({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [proofPhotoUrl, setProofPhotoUrl] = useState<string>("");
   const [recipientCode, setRecipientCode] = useState("");
+  const [showIssueForm, setShowIssueForm] = useState(false);
+  const [issueOutcome, setIssueOutcome] = useState<"failed_delivery" | "refused_at_door">(
+    "failed_delivery",
+  );
+  const [issueReason, setIssueReason] = useState("");
+  const [contactAttempts, setContactAttempts] = useState(2);
+  const [waitedMinutes, setWaitedMinutes] = useState(10);
+  const [noCashAvailable, setNoCashAvailable] = useState(false);
+  const [returnToVendor, setReturnToVendor] = useState(false);
   const stage = stageIndexForOrderStatus(assignment.order_status);
   const collectibleCentavos = assignment.collectible_centavos ?? assignment.total_centavos;
   const totalPhp = Math.round(collectibleCentavos / 100);
@@ -103,6 +112,38 @@ export function ActiveRiderJobCard({
       await onRefresh();
     } catch (err) {
       showNotice(err instanceof ApiClientError ? err.message : "Unable to update delivery step.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReportIssue = async () => {
+    if (!issueReason.trim()) {
+      showNotice("Enter a short reason for the failed or refused delivery.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiFetch(`/v1/rider/jobs/${assignment.order_id}/fail`, {
+        method: "POST",
+        body: JSON.stringify({
+          outcome: issueOutcome,
+          reason: issueReason.trim(),
+          contact_attempts: contactAttempts,
+          waited_minutes: waitedMinutes,
+          no_cash_available: noCashAvailable,
+          return_to_vendor: returnToVendor,
+        }),
+      });
+      showNotice(
+        issueOutcome === "refused_at_door"
+          ? "Door refusal logged and reported to operations."
+          : "Failed delivery attempt logged.",
+      );
+      setShowIssueForm(false);
+      await onRefresh();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Unable to report delivery issue.");
     } finally {
       setBusy(false);
     }
@@ -213,6 +254,93 @@ export function ActiveRiderJobCard({
               {peso(totalPhp)} recorded on your rider cash balance.
             </small>
           </span>
+        </div>
+      )}
+      {assignment.order_status === "picked_up" && (
+        <div className="mt-3 border-t border-line pt-3">
+          <button
+            type="button"
+            className={buttonClass({ variant: "secondary", full: true, size: "xs" })}
+            onClick={() => setShowIssueForm((prev) => !prev)}
+          >
+            {showIssueForm ? "Close delivery issue form" : "Report refused / failed delivery"}
+          </button>
+          {showIssueForm && (
+            <div className="mt-3 space-y-2.5 rounded-[10px] border border-[#ebc2c6] bg-rose/40 p-3">
+              <label className={fieldLabelClass}>
+                Outcome
+                <select
+                  className={fieldInputClass}
+                  value={issueOutcome}
+                  onChange={(e) =>
+                    setIssueOutcome(
+                      e.target.value === "refused_at_door" ? "refused_at_door" : "failed_delivery",
+                    )
+                  }
+                >
+                  <option value="failed_delivery">Failed delivery (unreachable / bad address)</option>
+                  <option value="refused_at_door">Recipient refused at door / no cash</option>
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <label className={fieldLabelClass}>
+                  Contact attempts
+                  <input
+                    type="number"
+                    min={0}
+                    max={20}
+                    className={fieldInputClass}
+                    value={contactAttempts}
+                    onChange={(e) => setContactAttempts(Number(e.target.value))}
+                  />
+                </label>
+                <label className={fieldLabelClass}>
+                  Waited (mins)
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    className={fieldInputClass}
+                    value={waitedMinutes}
+                    onChange={(e) => setWaitedMinutes(Number(e.target.value))}
+                  />
+                </label>
+              </div>
+              <label className={fieldLabelClass}>
+                Details / reason
+                <input
+                  className={fieldInputClass}
+                  placeholder="e.g. No answer after 2 calls and 10 min wait"
+                  value={issueReason}
+                  onChange={(e) => setIssueReason(e.target.value)}
+                />
+              </label>
+              <label className="flex items-center gap-2 text-[10px] text-ink">
+                <input
+                  type="checkbox"
+                  checked={noCashAvailable}
+                  onChange={(e) => setNoCashAvailable(e.target.checked)}
+                />
+                No COD cash available at door (counts as COD strike)
+              </label>
+              <label className="flex items-center gap-2 text-[10px] text-ink">
+                <input
+                  type="checkbox"
+                  checked={returnToVendor}
+                  onChange={(e) => setReturnToVendor(e.target.checked)}
+                />
+                Returning perishable/gift item to vendor
+              </label>
+              <button
+                type="button"
+                className={buttonClass({ full: true, size: "xs" })}
+                disabled={busy}
+                onClick={() => void handleReportIssue()}
+              >
+                {busy ? "Submitting…" : "Submit delivery issue"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

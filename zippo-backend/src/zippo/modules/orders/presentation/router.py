@@ -39,6 +39,7 @@ from zippo.modules.identity.presentation.dependencies import (
     require_roles,
 )
 from zippo.modules.orders.application.use_cases import (
+    BuyerStrikeRecorder,
     CodRiskChecker,
     DefaultCodRiskChecker,
     OrderService,
@@ -70,6 +71,10 @@ def get_order_service(
         "cod_risk_checker_factory",
         lambda _s: DefaultCodRiskChecker(settings.default_new_buyer_cod_cap_centavos),
     )(session)
+    strike_factory = getattr(request.app.state, "strike_recorder_factory", None)
+    strike_recorder: BuyerStrikeRecorder | None = (
+        strike_factory(session) if strike_factory is not None else None
+    )
     return OrderService(
         orders=SqlAlchemyOrderRepository(session),
         proofs=SqlAlchemyDeliveryProofRepository(session),
@@ -79,6 +84,7 @@ def get_order_service(
         riders=SqlAlchemyRiderRepository(session),
         assignments=SqlAlchemyDeliveryAssignmentRepository(session),
         cod_risk=risk_checker,
+        strike_recorder=strike_recorder,
         clock=SystemClock(),
         ids=Uuid7Generator(),
         events=get_event_bus(request),
@@ -157,6 +163,15 @@ class VendorOrderStatusRequest(BaseModel):
 class DeliverOrderRequest(BaseModel):
     photo_url: str
     recipient_code: str | None = None
+
+
+class DeliveryIssueRequest(BaseModel):
+    outcome: str = "failed_delivery"  # failed_delivery | refused_at_door
+    reason: str
+    contact_attempts: int = Field(default=1, ge=0, le=20)
+    waited_minutes: int = Field(default=5, ge=0, le=120)
+    return_to_vendor: bool = False
+    no_cash_available: bool = False
 
 
 def _to_order_resp(
@@ -509,5 +524,26 @@ async def rider_deliver_order(
         order_id=order_id,
         photo_url=payload.photo_url,
         recipient_code=payload.recipient_code,
+    )
+    return (await _enrich_orders([order], session))[0]
+
+
+@router.post("/rider/jobs/{order_id}/fail", response_model=OrderResponse)
+async def rider_report_delivery_issue(
+    order_id: UUID,
+    payload: DeliveryIssueRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
+    service: OrderService = Depends(get_order_service),
+) -> OrderResponse:
+    order, _ = await service.rider_report_delivery_issue(
+        rider_user_id=principal.user_id,
+        order_id=order_id,
+        outcome=payload.outcome,
+        reason=payload.reason,
+        contact_attempts=payload.contact_attempts,
+        waited_minutes=payload.waited_minutes,
+        return_to_vendor=payload.return_to_vendor,
+        no_cash_available=payload.no_cash_available,
     )
     return (await _enrich_orders([order], session))[0]

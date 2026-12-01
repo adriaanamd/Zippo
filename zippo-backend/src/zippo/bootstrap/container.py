@@ -103,6 +103,7 @@ def wire_modular_monolith(app: FastAPI, settings: Settings | None = None) -> Fas
     app.state.rider_provider_factory = build_dispatch
     app.state.zone_checker_factory = build_dispatch
     app.state.cod_risk_checker_factory = build_cash
+    app.state.strike_recorder_factory = build_cash
     return app
 
 

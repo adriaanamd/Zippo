@@ -103,7 +103,11 @@ class AdminService:
             raise NotFoundError("Order not found")
         now = self._clock.now()
         before_status = order.status.value
-        if order.status in {OrderStatus.READY, OrderStatus.NEEDS_DISPATCH}:
+        if order.status in {
+            OrderStatus.READY,
+            OrderStatus.NEEDS_DISPATCH,
+            OrderStatus.FAILED_DELIVERY,
+        }:
             ev = order.transition(
                 OrderStatus.RIDER_ASSIGNED,
                 actor_id=actor_id,

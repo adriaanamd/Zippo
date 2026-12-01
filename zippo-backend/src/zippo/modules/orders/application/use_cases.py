@@ -24,6 +24,14 @@ class CodRiskChecker(Protocol):
     async def assert_buyer_eligible(self, *, buyer_id: UUID, order_total_centavos: int) -> None: ...
 
 
+class BuyerStrikeRecorder(Protocol):
+    """Outbound port recording buyer COD strikes on refusal/no-cash (FR-DEL-03)."""
+
+    async def record_buyer_strike(
+        self, *, buyer_id: UUID, order_id: UUID, reason: str
+    ) -> object: ...
+
+
 class DefaultCodRiskChecker:
     """Default permissive COD checker capped at PHP 1,500 when no strike repo is wired."""
 
@@ -54,6 +62,7 @@ class OrderService:
         clock: Clock,
         ids: IdGenerator,
         events: EventPublisher,
+        strike_recorder: BuyerStrikeRecorder | None = None,
         service_fee_centavos: int = 1500,
         prepay_fee_centavos: int = 3500,
     ) -> None:
@@ -65,6 +74,7 @@ class OrderService:
         self._riders = riders
         self._assignments = assignments
         self._cod_risk = cod_risk
+        self._strike_recorder = strike_recorder
         self._clock = clock
         self._ids = ids
         self._events = events
@@ -288,6 +298,67 @@ class OrderService:
             )
         )
         return order, proof
+
+    async def rider_report_delivery_issue(
+        self,
+        *,
+        rider_user_id: UUID,
+        order_id: UUID,
+        outcome: str,
+        reason: str,
+        contact_attempts: int = 1,
+        waited_minutes: int = 5,
+        return_to_vendor: bool = False,
+        no_cash_available: bool = False,
+    ) -> tuple[Order, bool]:
+        """FR-DEL-03 / FR-PAY-03: record door refusal or failed delivery + COD strike."""
+        if outcome not in {OrderStatus.REFUSED_AT_DOOR.value, OrderStatus.FAILED_DELIVERY.value}:
+            raise ValidationError("Unsupported delivery issue outcome")
+        cleaned_reason = reason.strip()
+        if not cleaned_reason:
+            raise ValidationError("A reason is required when reporting a delivery issue")
+
+        rider, order = await self._require_assigned_rider_and_order(rider_user_id, order_id)
+        now = self._clock.now()
+        target = OrderStatus(outcome)
+        details = (
+            f"{cleaned_reason} "
+            f"(attempts={max(0, contact_attempts)}, waited={max(0, waited_minutes)}m"
+            f"{', return_to_vendor' if return_to_vendor else ''}"
+            f"{', no_cash_available' if no_cash_available else ''})"
+        )
+        event = order.transition(target, actor_id=rider.user_id, now=now, reason=details)
+        await self._orders.save(order)
+        await self._orders.append_event(event)
+
+        assignment = await self._assignments.get_active_for_order(order.id)
+        if assignment is not None:
+            assignment.complete(now)
+            await self._assignments.save(assignment)
+
+        counts_as_strike = (
+            target == OrderStatus.REFUSED_AT_DOOR or no_cash_available
+        )
+        if counts_as_strike and self._strike_recorder is not None:
+            await self._strike_recorder.record_buyer_strike(
+                buyer_id=order.buyer_id,
+                order_id=order.id,
+                reason=details[:250],
+            )
+
+        await self._events.publish(
+            DomainEvent(
+                event_type=f"order.{target.value}",
+                aggregate_id=order.id,
+                payload={
+                    "rider_id": str(rider.id),
+                    "buyer_id": str(order.buyer_id),
+                    "counts_as_strike": counts_as_strike,
+                    "return_to_vendor": return_to_vendor,
+                },
+            )
+        )
+        return order, counts_as_strike
 
     async def cancel_order(
         self,
