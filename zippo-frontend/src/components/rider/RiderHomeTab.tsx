@@ -8,9 +8,15 @@ type RiderHomeTabProps = {
   dashboard: RiderDashboardPayload;
   onRefresh: () => Promise<void>;
   onOpenCash: () => void;
+  onOpenProfile?: () => void;
 };
 
-export function RiderHomeTab({ dashboard, onRefresh, onOpenCash }: RiderHomeTabProps) {
+export function RiderHomeTab({
+  dashboard,
+  onRefresh,
+  onOpenCash,
+  onOpenProfile,
+}: RiderHomeTabProps) {
   const activeAssignment = dashboard.active_assignments[0] ?? null;
   const pendingOffer = dashboard.pending_offers[0] ?? null;
   const cashHeld = Math.round(dashboard.cash_held_centavos / 100);
@@ -41,6 +47,26 @@ export function RiderHomeTab({ dashboard, onRefresh, onOpenCash }: RiderHomeTabP
         </div>
       </div>
       <RiderLiveMap dashboard={dashboard} onRefresh={onRefresh} />
+      {dashboard.verification_status !== "verified" && (
+        <div className="my-4 flex items-center justify-between gap-3 rounded-[10px] border border-[#eed8af] bg-[#fff9ee] p-3.5 text-[10px] text-[#754a04]">
+          <span>
+            <strong>Verification status: {dashboard.verification_status.replaceAll("_", " ")}</strong>
+            {" — "}
+            {dashboard.verification_status === "suspended"
+              ? "Your rider account is suspended. Contact ZIPPO operations."
+              : "Upload your valid ID, driver's license, and OR/CR to go online."}
+          </span>
+          {onOpenProfile && (
+            <button
+              type="button"
+              onClick={onOpenProfile}
+              className="shrink-0 border-0 bg-transparent text-[10px] font-bold text-burgundy"
+            >
+              Open Profile
+            </button>
+          )}
+        </div>
+      )}
       {!dashboard.online && (
         <section className="my-5 rounded-[12px] border border-dashed border-[#d4ccca] bg-white p-[26px] text-center">
           <strong>You’re currently offline</strong>

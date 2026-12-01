@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -38,6 +39,11 @@ from zippo.modules.orders.infrastructure.models import OrderEventORM, OrderORM
 from zippo.shared.domain.exceptions import ConflictError, NotFoundError
 from zippo.shared.domain.value_objects import uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
+from zippo.shared.infrastructure.uploads import (
+    DOCUMENT_TYPES,
+    resolve_uploaded_file,
+    save_uploaded_file,
+)
 
 router = APIRouter(prefix="/v1", tags=["dispatch"])
 
@@ -74,6 +80,12 @@ class RiderProfileUpdateRequest(BaseModel):
     full_name: str | None = None
     vehicle_type: str | None = None
     capacity_units: int | None = None
+
+
+class RiderDocumentRequest(BaseModel):
+    doc_type: str = Field(min_length=1, max_length=64)
+    file_url: str = Field(min_length=1, max_length=512)
+    expires_at: datetime | None = None
 
 
 class RiderShiftRequest(BaseModel):
@@ -209,6 +221,91 @@ async def update_rider_profile(
         "capacity_units": rider.capacity_units,
         "verification_status": rider.verification_status.value,
     }
+
+
+@router.get("/rider/documents")
+async def list_rider_documents(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> list[dict[str, object]]:
+    rider = await service._require_rider_by_user(principal.user_id)
+    docs = await service._rider_docs.list_by_rider(rider.id)
+    return [
+        {
+            "id": str(d.id),
+            "doc_type": d.doc_type,
+            "file_url": d.file_url,
+            "status": d.status.value,
+            "expires_at": d.expires_at.isoformat() if d.expires_at else None,
+        }
+        for d in docs
+    ]
+
+
+@router.post("/rider/documents", status_code=201)
+async def submit_rider_document(
+    payload: RiderDocumentRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> dict[str, object]:
+    doc = await service.submit_document(
+        user_id=principal.user_id,
+        doc_type=payload.doc_type,
+        file_url=payload.file_url,
+        expires_at=payload.expires_at,
+    )
+    return {
+        "id": str(doc.id),
+        "doc_type": doc.doc_type,
+        "file_url": doc.file_url,
+        "status": doc.status.value,
+        "expires_at": doc.expires_at.isoformat() if doc.expires_at else None,
+    }
+
+
+@router.post("/rider/documents/upload", status_code=201)
+async def upload_rider_document(
+    request: Request,
+    doc_type: str = Form(...),
+    expires_at: datetime | None = Form(default=None),
+    file: UploadFile = File(...),
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> dict[str, object]:
+    rider = await service._require_rider_by_user(principal.user_id)
+    file_url = await save_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="rider-docs",
+        prefix=str(rider.id),
+        file=file,
+        allowed_types=DOCUMENT_TYPES,
+    )
+    doc = await service.submit_document(
+        user_id=principal.user_id,
+        doc_type=doc_type,
+        file_url=file_url,
+        expires_at=expires_at,
+    )
+    return {
+        "id": str(doc.id),
+        "doc_type": doc.doc_type,
+        "file_url": doc.file_url,
+        "status": doc.status.value,
+        "expires_at": doc.expires_at.isoformat() if doc.expires_at else None,
+    }
+
+
+@router.get("/uploads/rider-docs/{filename}")
+async def get_rider_document_file(
+    filename: str,
+    request: Request,
+) -> FileResponse:
+    path, media_type = resolve_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="rider-docs",
+        filename=filename,
+    )
+    return FileResponse(path, media_type=media_type)
 
 
 @router.get("/rider/dashboard")

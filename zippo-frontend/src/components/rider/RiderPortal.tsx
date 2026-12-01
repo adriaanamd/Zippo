@@ -4,8 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RIDER_TABS } from "@/lib/constants/zippo";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { useAuth } from "@/providers/AuthProvider";
 import { useNotice } from "@/providers/NoticeProvider";
-import { eyebrowClass } from "@/lib/styles/primitives";
+import {
+  buttonClass,
+  dataCardClass,
+  eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
+} from "@/lib/styles/primitives";
 import { PortalShell } from "@/components/layout/PortalShell";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { RiderHomeTab } from "@/components/rider/RiderHomeTab";
@@ -94,11 +101,17 @@ export type RiderDashboardPayload = {
 
 export function RiderPortal() {
   const router = useRouter();
+  const { user } = useAuth();
   const { showNotice } = useNotice();
   const [tab, setTab] = useState("Home");
   const [dashboard, setDashboard] = useState<RiderDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [onboardName, setOnboardName] = useState(user?.full_name ?? "");
+  const [onboardVehicle, setOnboardVehicle] = useState("motorcycle");
+  const [onboardCapacity, setOnboardCapacity] = useState(4);
+  const [onboardSaving, setOnboardSaving] = useState(false);
 
   const loadDashboard = useCallback(async (silent = false) => {
     if (!silent) {
@@ -108,20 +121,30 @@ export function RiderPortal() {
     try {
       const data = await apiFetch<RiderDashboardPayload>("/v1/rider/dashboard");
       setDashboard(data);
+      setNeedsOnboarding(false);
     } catch (err) {
       if (!silent) {
-        setError(
-          err instanceof ApiClientError && (err.status === 401 || err.status === 403)
-            ? "Sign in with a Rider account to manage shifts, offers, and COD cash."
-            : err instanceof ApiClientError
-              ? err.message
-              : "Unable to load rider dashboard.",
-        );
+        if (
+          err instanceof ApiClientError &&
+          err.status === 403 &&
+          err.message.toLowerCase().includes("no rider profile")
+        ) {
+          setNeedsOnboarding(true);
+          setOnboardName((prev) => prev || user?.full_name || "");
+        } else {
+          setError(
+            err instanceof ApiClientError && (err.status === 401 || err.status === 403)
+              ? "Sign in with a Rider account to manage shifts, offers, and COD cash."
+              : err instanceof ApiClientError
+                ? err.message
+                : "Unable to load rider dashboard.",
+          );
+        }
       }
     } finally {
       if (!silent) setLoading(false);
     }
-  }, []);
+  }, [user?.full_name]);
 
   useEffect(() => {
     void loadDashboard();
@@ -148,11 +171,95 @@ export function RiderPortal() {
     }
   };
 
-  if (loading && !dashboard) {
+  const handleCreateRiderProfile = async () => {
+    if (!onboardName.trim()) {
+      showNotice("Enter your full name.");
+      return;
+    }
+    setOnboardSaving(true);
+    try {
+      await apiFetch("/v1/rider/profile", {
+        method: "POST",
+        body: JSON.stringify({
+          full_name: onboardName.trim(),
+          vehicle_type: onboardVehicle,
+          capacity_units: onboardCapacity,
+        }),
+      });
+      showNotice("Rider profile created! Upload your documents in Profile for verification.");
+      setTab("Profile");
+      await loadDashboard();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to register rider profile.");
+    } finally {
+      setOnboardSaving(false);
+    }
+  };
+
+  if (loading && !dashboard && !needsOnboarding) {
     return (
       <PortalShell portal="Rider" nav={RIDER_TABS} mobile active={tab} onNav={setTab}>
         <div className="mx-auto max-w-[700px]">
           <p className="text-[12px] text-muted">Loading rider workspace…</p>
+        </div>
+      </PortalShell>
+    );
+  }
+
+  if (needsOnboarding) {
+    return (
+      <PortalShell portal="Rider" nav={RIDER_TABS} mobile active="Profile" onNav={setTab}>
+        <div className="mx-auto max-w-[700px]">
+          <section className={dataCardClass}>
+            <span className={eyebrowClass()}>Rider onboarding</span>
+            <h1 className="mb-2 font-serif text-[32px] font-normal">Complete your rider profile</h1>
+            <p className="mb-4 text-[11px] text-muted">
+              Register your vehicle details first, then upload your license, ID, and OR/CR for ops
+              approval.
+            </p>
+            <div className="grid grid-cols-2 gap-x-4 max-mobile:grid-cols-1">
+              <label className={fieldLabelClass}>
+                Full name
+                <input
+                  className={fieldInputClass}
+                  value={onboardName}
+                  onChange={(e) => setOnboardName(e.target.value)}
+                  placeholder="Kuya Bong"
+                />
+              </label>
+              <label className={fieldLabelClass}>
+                Vehicle type
+                <select
+                  className={fieldInputClass}
+                  value={onboardVehicle}
+                  onChange={(e) => setOnboardVehicle(e.target.value)}
+                >
+                  <option value="motorcycle">Motorcycle</option>
+                  <option value="ebike">E-bike</option>
+                  <option value="bicycle">Bicycle</option>
+                  <option value="car">Sedan / MPV</option>
+                </select>
+              </label>
+              <label className={fieldLabelClass}>
+                Parcel capacity units
+                <input
+                  className={fieldInputClass}
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={onboardCapacity}
+                  onChange={(e) => setOnboardCapacity(Number(e.target.value))}
+                />
+              </label>
+            </div>
+            <button
+              className={buttonClass({ className: "mt-5" })}
+              disabled={onboardSaving}
+              onClick={() => void handleCreateRiderProfile()}
+            >
+              {onboardSaving ? "Creating profile…" : "Create rider profile"}
+            </button>
+          </section>
         </div>
       </PortalShell>
     );
@@ -199,6 +306,7 @@ export function RiderPortal() {
                   ? "border-[#c7dfd0] bg-[#eff8f2] text-forest"
                   : "border-[#ddd] bg-[#f2f2f2] text-muted"
               }`}
+              disabled={!dashboard.online && dashboard.verification_status !== "verified"}
               onClick={() => void toggleShift()}
             >
               <i className={`h-2 w-2 rounded-full ${dashboard.online ? "bg-forest" : "bg-[#999]"}`} />
@@ -211,6 +319,7 @@ export function RiderPortal() {
             dashboard={dashboard}
             onRefresh={loadDashboard}
             onOpenCash={() => setTab("Cash")}
+            onOpenProfile={() => setTab("Profile")}
           />
         )}
         {tab === "Jobs" && <RiderJobsTab dashboard={dashboard} onRefresh={loadDashboard} />}

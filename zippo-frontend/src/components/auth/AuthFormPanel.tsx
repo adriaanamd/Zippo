@@ -21,8 +21,9 @@ import { DemoAccountSelector } from "@/components/auth/DemoAccountSelector";
 
 export function AuthFormPanel() {
   const router = useRouter();
-  const { signIn, registerBuyer, demoLogin, requestPhoneOtp } = useAuth();
+  const { signIn, registerBuyer, registerRider, demoLogin, requestPhoneOtp } = useAuth();
   const [mode, setMode] = useState<AuthMode>("signin");
+  const [accountType, setAccountType] = useState<"buyer" | "rider">("buyer");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -41,14 +42,18 @@ export function AuthFormPanel() {
       if (mode === "forgot") {
         setMessage("Password reset instructions prepared. Contact ops if urgent.");
       } else if (mode === "register") {
-        await registerBuyer(fullName, email, password);
+        if (accountType === "rider") {
+          await registerRider(fullName, email, password);
+        } else {
+          await registerBuyer(fullName, email, password);
+        }
         if (phone.trim()) {
           await requestPhoneOtp(phone.trim());
         }
         setMode("verify");
       } else {
-        await signIn(email, password);
-        router.push("/app/recommendations");
+        const loggedUser = await signIn(email, password);
+        router.push(loggedUser.roles.includes("rider") ? "/rider/dashboard" : "/app/recommendations");
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
@@ -82,7 +87,9 @@ export function AuthFormPanel() {
         <OtpVerificationView
           phone={phone}
           onBack={() => setMode("register")}
-          onVerify={() => router.push("/app/recommendations")}
+          onVerify={() =>
+            router.push(accountType === "rider" ? "/rider/dashboard" : "/app/recommendations")
+          }
         />
       </div>
     );
@@ -124,6 +131,28 @@ export function AuthFormPanel() {
             </p>
           </div>
           <form onSubmit={handleSubmit}>
+            {mode === "register" && (
+              <div className="mb-3 grid grid-cols-2 gap-2 rounded-[10px] border border-line bg-warm p-1.5">
+                <button
+                  type="button"
+                  onClick={() => setAccountType("buyer")}
+                  className={`rounded-[7px] py-2 text-[10px] font-bold ${
+                    accountType === "buyer" ? "bg-white text-burgundy shadow-sm" : "text-muted"
+                  }`}
+                >
+                  Gift buyer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountType("rider")}
+                  className={`rounded-[7px] py-2 text-[10px] font-bold ${
+                    accountType === "rider" ? "bg-white text-burgundy shadow-sm" : "text-muted"
+                  }`}
+                >
+                  Rider applicant
+                </button>
+              </div>
+            )}
             {mode === "register" && (
               <label className={fieldLabelClass}>
                 Full name

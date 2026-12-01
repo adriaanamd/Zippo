@@ -81,9 +81,31 @@ class AdminService:
         before = {"verification_status": rider.verification_status.value}
         rider.verify()
         await self._riders.save(rider)
+        docs = await self._dispatch._rider_docs.list_by_rider(rider.id)
+        for doc in docs:
+            if doc.status != rider.verification_status:
+                doc.status = rider.verification_status
+                await self._dispatch._rider_docs.save(doc)
         await self._log(
             actor_id=actor_id,
             action="rider.verify",
+            target_type="rider",
+            target_id=str(rider.id),
+            before=before,
+            after={"verification_status": rider.verification_status.value},
+        )
+        return rider
+
+    async def suspend_rider(self, *, actor_id: UUID, rider_id: UUID) -> Rider:
+        rider = await self._riders.get_by_id(rider_id)
+        if rider is None:
+            raise NotFoundError("Rider not found")
+        before = {"verification_status": rider.verification_status.value}
+        rider.suspend()
+        await self._riders.save(rider)
+        await self._log(
+            actor_id=actor_id,
+            action="rider.suspend",
             target_type="rider",
             target_id=str(rider.id),
             before=before,

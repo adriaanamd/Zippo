@@ -133,6 +133,16 @@ async def verify_rider(
     return {"id": str(rider.id), "verification_status": rider.verification_status.value}
 
 
+@router.post("/riders/{rider_id}/suspend")
+async def suspend_rider(
+    rider_id: UUID,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, str]:
+    rider = await service.suspend_rider(actor_id=principal.user_id, rider_id=rider_id)
+    return {"id": str(rider.id), "verification_status": rider.verification_status.value}
+
+
 @router.post("/orders/{order_id}/reassign")
 async def reassign_order(
     order_id: UUID,
