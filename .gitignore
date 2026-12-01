@@ -15,6 +15,7 @@ logs/
 *.log
 .claude-replay.*
 .tmp-*
+.vercel/
 
 # Python / FastAPI backend
 .venv/
