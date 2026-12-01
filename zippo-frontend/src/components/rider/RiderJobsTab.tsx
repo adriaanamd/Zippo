@@ -12,20 +12,24 @@ import {
   eyebrowClass,
 } from "@/lib/styles/primitives";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { JobOfferCard } from "@/components/rider/JobOfferCard";
-import { ActiveRiderJobCard } from "@/components/rider/ActiveRiderJobCard";
+import { RiderActiveQueue } from "@/components/rider/RiderActiveQueue";
 import { RiderLiveMap } from "@/components/rider/RiderLiveMap";
 
 type RiderJobsTabProps = {
   dashboard: RiderDashboardPayload;
+  selectedOrderId: string | null;
+  onSelectOrder: (orderId: string) => void;
   onRefresh: () => Promise<void>;
 };
 
-export function RiderJobsTab({ dashboard, onRefresh }: RiderJobsTabProps) {
+export function RiderJobsTab({
+  dashboard,
+  selectedOrderId,
+  onSelectOrder,
+  onRefresh,
+}: RiderJobsTabProps) {
   const { showNotice } = useNotice();
   const [claimingId, setClaimingId] = useState<string | null>(null);
-  const activeAssignment = dashboard.active_assignments[0] ?? null;
-  const pendingOffer = dashboard.pending_offers[0] ?? null;
 
   const handleClaim = async (orderId: string) => {
     setClaimingId(orderId);
@@ -42,12 +46,17 @@ export function RiderJobsTab({ dashboard, onRefresh }: RiderJobsTabProps) {
 
   return (
     <>
-      <RiderLiveMap dashboard={dashboard} onRefresh={onRefresh} />
-      {activeAssignment ? (
-        <ActiveRiderJobCard assignment={activeAssignment} onRefresh={onRefresh} />
-      ) : pendingOffer ? (
-        <JobOfferCard offer={pendingOffer} onRefresh={onRefresh} />
-      ) : null}
+      <RiderLiveMap
+        dashboard={dashboard}
+        selectedOrderId={selectedOrderId}
+        onRefresh={onRefresh}
+      />
+      <RiderActiveQueue
+        dashboard={dashboard}
+        selectedOrderId={selectedOrderId}
+        onSelectOrder={onSelectOrder}
+        onRefresh={onRefresh}
+      />
       <section className={`${dataCardClass} mt-[15px]`}>
         <div className={cardHeadingClass}>
           <div>
@@ -78,10 +87,18 @@ export function RiderJobsTab({ dashboard, onRefresh }: RiderJobsTabProps) {
               <b>{peso(Math.round(job.delivery_fee_centavos / 100))}</b>
               <button
                 className={buttonClass({ size: "xs" })}
-                disabled={claimingId === job.order_id}
+                disabled={
+                  claimingId === job.order_id ||
+                  !dashboard.online ||
+                  Boolean(dashboard.carry_cap_blocked)
+                }
                 onClick={() => void handleClaim(job.order_id)}
               >
-                {claimingId === job.order_id ? "Claiming…" : "Claim"}
+                {claimingId === job.order_id
+                  ? "Claiming…"
+                  : dashboard.carry_cap_blocked
+                    ? "Over cap"
+                    : "Claim"}
               </button>
             </div>
           ))

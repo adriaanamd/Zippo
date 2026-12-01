@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import { useNotice } from "@/providers/NoticeProvider";
 import type { RiderDashboardPayload } from "@/components/rider/RiderPortal";
@@ -12,38 +12,74 @@ const DEFAULT_RIDER_POS = { lat: 14.835, lng: 120.283 };
 
 type RiderLiveMapProps = {
   dashboard: RiderDashboardPayload;
+  selectedOrderId?: string | null;
   onRefresh: () => Promise<void>;
 };
 
-export function RiderLiveMap({ dashboard, onRefresh }: RiderLiveMapProps) {
+export function RiderLiveMap({ dashboard, selectedOrderId, onRefresh }: RiderLiveMapProps) {
   const { showNotice } = useNotice();
   const [updatingLoc, setUpdatingLoc] = useState(false);
+  const [autoGps, setAutoGps] = useState(true);
 
-  const activeAssignment = dashboard.active_assignments[0] ?? null;
+  const activeAssignment =
+    dashboard.active_assignments.find((a) => a.order_id === selectedOrderId) ??
+    dashboard.active_assignments[0] ??
+    null;
   const pendingOffer = dashboard.pending_offers[0] ?? null;
   const focusJob = activeAssignment ?? (dashboard.online ? pendingOffer : null);
 
   const riderPos = dashboard.current_location ?? DEFAULT_RIDER_POS;
 
-  const postLocation = async (lat: number, lng: number, successMsg?: string) => {
-    if (!dashboard.online) {
-      showNotice("Go online first to broadcast your live GPS location.");
-      return;
-    }
-    setUpdatingLoc(true);
-    try {
-      await apiFetch("/v1/rider/location", {
-        method: "POST",
-        body: JSON.stringify({ lat, lng }),
-      });
-      if (successMsg) showNotice(successMsg);
-      await onRefresh();
-    } catch (err) {
-      showNotice(err instanceof ApiClientError ? err.message : "Failed to update GPS location.");
-    } finally {
-      setUpdatingLoc(false);
-    }
-  };
+  const postLocation = useCallback(
+    async (lat: number, lng: number, successMsg?: string) => {
+      if (!dashboard.online) {
+        if (successMsg) showNotice("Go online first to broadcast your live GPS location.");
+        return;
+      }
+      setUpdatingLoc(true);
+      try {
+        await apiFetch("/v1/rider/location", {
+          method: "POST",
+          body: JSON.stringify({ lat, lng }),
+        });
+        if (successMsg) showNotice(successMsg);
+        await onRefresh();
+      } catch (err) {
+        if (successMsg) {
+          showNotice(err instanceof ApiClientError ? err.message : "Failed to update GPS location.");
+        }
+      } finally {
+        setUpdatingLoc(false);
+      }
+    },
+    [dashboard.online, onRefresh, showNotice],
+  );
+
+  // FR-DEL-02: automatically post device GPS every 8s while online on an active job
+  useEffect(() => {
+    if (!autoGps || !dashboard.online || dashboard.active_assignments.length === 0) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+
+    let cancelled = false;
+    const pingDeviceGps = () => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (!cancelled) {
+            void postLocation(pos.coords.latitude, pos.coords.longitude);
+          }
+        },
+        () => {
+          // Ignore silent background geolocation errors (manual pin remains available)
+        },
+        { enableHighAccuracy: true, timeout: 6000 },
+      );
+    };
+    const timer = window.setInterval(pingDeviceGps, 8000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [autoGps, dashboard.online, dashboard.active_assignments.length, postLocation]);
 
   const handleUseBrowserGps = () => {
     if (!dashboard.online) {
@@ -277,6 +313,13 @@ export function RiderLiveMap({ dashboard, onRefresh }: RiderLiveMapProps) {
             : "Switch to Online to enable live GPS pings."}
         </span>
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={buttonClass({ variant: "secondary", size: "xs" })}
+            onClick={() => setAutoGps((prev) => !prev)}
+          >
+            Auto GPS: {autoGps ? "ON" : "Paused"}
+          </button>
           <button
             type="button"
             className={buttonClass({ variant: "secondary", size: "xs" })}

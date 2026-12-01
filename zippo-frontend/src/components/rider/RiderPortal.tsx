@@ -30,6 +30,8 @@ export type RiderOrderSummaryFields = {
   is_surprise?: boolean;
   hide_sender_name?: boolean;
   delivery_notes?: string;
+  buyer_phone?: string | null;
+  vendor_phone?: string | null;
   vendor_name: string;
   vendor_area: string;
   vendor_address: string;
@@ -49,6 +51,7 @@ export type RiderOrderSummaryFields = {
   total_centavos: number;
   collectible_centavos?: number;
   fee_waived_estimate?: boolean;
+  is_late_risk?: boolean;
   payer_mode: string;
 };
 
@@ -93,6 +96,7 @@ export type RiderDashboardPayload = {
   earnings_today_centavos: number;
   cash_held_centavos: number;
   carry_cap_centavos: number;
+  carry_cap_blocked?: boolean;
   pending_offers: RiderOfferDTO[];
   active_assignments: RiderAssignmentDTO[];
   available_orders: RiderAvailableOrderDTO[];
@@ -104,6 +108,7 @@ export function RiderPortal() {
   const { user } = useAuth();
   const { showNotice } = useNotice();
   const [tab, setTab] = useState("Home");
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<RiderDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -317,12 +322,21 @@ export function RiderPortal() {
         {tab === "Home" && (
           <RiderHomeTab
             dashboard={dashboard}
+            selectedOrderId={selectedOrderId}
+            onSelectOrder={setSelectedOrderId}
             onRefresh={loadDashboard}
             onOpenCash={() => setTab("Cash")}
             onOpenProfile={() => setTab("Profile")}
           />
         )}
-        {tab === "Jobs" && <RiderJobsTab dashboard={dashboard} onRefresh={loadDashboard} />}
+        {tab === "Jobs" && (
+          <RiderJobsTab
+            dashboard={dashboard}
+            selectedOrderId={selectedOrderId}
+            onSelectOrder={setSelectedOrderId}
+            onRefresh={loadDashboard}
+          />
+        )}
         {tab === "Cash" && <RiderCashTab onRefreshDashboard={loadDashboard} />}
         {tab === "History" && <RiderHistoryTab completedJobs={dashboard.completed_jobs} />}
         {tab === "Profile" && <RiderProfileTab onRefreshDashboard={loadDashboard} />}

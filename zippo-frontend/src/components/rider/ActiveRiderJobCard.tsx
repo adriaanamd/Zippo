@@ -171,20 +171,91 @@ export function ActiveRiderJobCard({
             : `Collect ${peso(totalPhp)} cash`
           : null;
 
+  const navLat = needsPrepayCash
+    ? assignment.prepay_lat
+    : stage < 2
+      ? assignment.vendor_lat
+      : assignment.recipient_lat;
+  const navLng = needsPrepayCash
+    ? assignment.prepay_lng
+    : stage < 2
+      ? assignment.vendor_lng
+      : assignment.recipient_lng;
+  const navHref =
+    navLat != null && navLng != null
+      ? `https://www.google.com/maps/dir/?api=1&destination=${navLat},${navLng}`
+      : null;
+
   return (
     <section className="rounded-[15px] border border-line bg-white p-[25px] shadow-[0_12px_30px_rgba(50,20,20,0.06)]">
-      <div className="flex justify-between">
-        <StatusPill>{assignment.order_status.replaceAll("_", " ")}</StatusPill>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <StatusPill urgent={Boolean(assignment.is_late_risk)}>
+            {assignment.order_status.replaceAll("_", " ")}
+          </StatusPill>
+          {assignment.is_late_risk && <StatusPill urgent>Late-risk SLA</StatusPill>}
+        </div>
         <strong>{assignment.order_code}</strong>
       </div>
       <h2 className="my-5 text-[20px]">
-        {stage < 2
-          ? assignment.vendor_name || "Vendor pickup"
-          : assignment.recipient_address || assignment.recipient_name}
+        {needsPrepayCash
+          ? assignment.prepay_address || "Buyer pre-pay stop"
+          : stage < 2
+            ? assignment.vendor_name || "Vendor pickup"
+            : assignment.recipient_address || assignment.recipient_name}
       </h2>
       <p className="text-[11px] text-muted">
         {assignment.vendor_name} → {assignment.recipient_name} ({assignment.recipient_address})
       </p>
+      {(assignment.product_name || assignment.delivery_notes || assignment.buyer_phone || assignment.vendor_phone || navHref) && (
+        <div className="mt-3 space-y-1.5 rounded-[10px] border border-line bg-warm p-3 text-[10px]">
+          {assignment.product_name && (
+            <div className="flex flex-wrap items-center gap-2">
+              <strong>
+                Item: {assignment.quantity ?? 1}× {assignment.product_name}
+              </strong>
+              {assignment.is_food && (
+                <span className="rounded-full bg-[#fff2dc] px-2 py-0.5 text-[8px] font-bold text-[#8b5808]">
+                  Food item · handle upright
+                </span>
+              )}
+            </div>
+          )}
+          {assignment.delivery_notes && (
+            <p className="m-0 text-muted">
+              <strong>Notes:</strong> {assignment.delivery_notes}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            {assignment.vendor_phone && (
+              <a
+                href={`tel:${assignment.vendor_phone}`}
+                className="font-bold text-burgundy underline"
+              >
+                Call vendor
+              </a>
+            )}
+            {assignment.buyer_phone && (
+              <a
+                href={`tel:${assignment.buyer_phone}`}
+                className="font-bold text-burgundy underline"
+              >
+                Call buyer
+              </a>
+            )}
+            {navHref && (
+              <a
+                href={navHref}
+                target="_blank"
+                rel="noreferrer"
+                className="font-bold text-forest underline"
+              >
+                Navigate in Google Maps ↗
+              </a>
+            )}
+          </div>
+        </div>
+      )}
       {needsPrepayCash && (
         <div className="mt-2.5 rounded-[9px] border border-[#eed8af] bg-[#fff9ee] px-3 py-2 text-[10px] text-[#754a04]">
           <strong>Pre-pay cash stop first:</strong> Collect {peso(totalPhp)} from the buyer

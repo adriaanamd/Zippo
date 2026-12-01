@@ -410,6 +410,21 @@ async def get_rider_dashboard(
         if product_ids
         else {}
     )
+    contact_user_ids = {o.buyer_id for o in orders_map.values()} | {
+        v.owner_user_id for v in vendors_map.values()
+    }
+    users_map = (
+        {
+            u.id: u
+            for u in (
+                await session.execute(select(UserORM).where(UserORM.id.in_(contact_user_ids)))
+            )
+            .scalars()
+            .all()
+        }
+        if contact_user_ids
+        else {}
+    )
     collected_order_ids = (
         {
             cid
@@ -429,18 +444,40 @@ async def get_rider_dashboard(
 
     now_utc = datetime.now(UTC)
 
-    def _order_summary(oid: UUID) -> dict[str, object]:
+    def _order_summary(oid: UUID, *, mask_completed: bool = False) -> dict[str, object]:
         o = orders_map.get(oid)
         v = vendors_map.get(o.vendor_id) if o else None
         p = products_map.get(o.product_id) if o else None
+        buyer_user = users_map.get(o.buyer_id) if o else None
+        vendor_user = users_map.get(v.owner_user_id) if v else None
         win_end = (
             o.window_end if (o and o.window_end.tzinfo) else o.window_end.replace(tzinfo=UTC)
         ) if o else None
         fee_waived_est = bool(win_end and now_utc > (win_end + timedelta(minutes=15)))
+        is_late_risk = bool(
+            win_end
+            and o
+            and o.status in {OrderStatus.RIDER_ASSIGNED.value, OrderStatus.PICKED_UP.value}
+            and (win_end - now_utc).total_seconds() < service._late_slack_threshold
+        )
         collectible_c = (
             max(0, o.total_centavos - o.delivery_fee_centavos)
             if (o and fee_waived_est)
             else (o.total_centavos if o else 0)
+        )
+        is_active_for_contact = bool(
+            o
+            and o.status
+            in {
+                OrderStatus.RIDER_ASSIGNED.value,
+                OrderStatus.PICKED_UP.value,
+                OrderStatus.DELIVERED.value,
+            }
+        )
+        masked_addr = (
+            "Olongapo City (masked for recipient privacy)"
+            if mask_completed
+            else (o.recipient_address if o else "")
         )
         return {
             "order_code": o.order_code if o else str(oid)[:8],
@@ -451,15 +488,21 @@ async def get_rider_dashboard(
             "is_surprise": o.is_surprise if o else False,
             "hide_sender_name": o.hide_sender_name if o else False,
             "delivery_notes": o.delivery_notes if o else "",
+            "buyer_phone": (
+                buyer_user.phone if (is_active_for_contact and buyer_user) else None
+            ),
+            "vendor_phone": (
+                vendor_user.phone if (is_active_for_contact and vendor_user) else None
+            ),
             "vendor_name": v.shop_name if v else "",
             "vendor_area": v.area if v else "",
             "vendor_address": v.address_line if v else "",
             "vendor_lat": v.lat if v else None,
             "vendor_lng": v.lng if v else None,
             "recipient_name": o.recipient_name if o else "",
-            "recipient_address": o.recipient_address if o else "",
-            "recipient_lat": o.recipient_lat if o else None,
-            "recipient_lng": o.recipient_lng if o else None,
+            "recipient_address": masked_addr,
+            "recipient_lat": None if mask_completed else (o.recipient_lat if o else None),
+            "recipient_lng": None if mask_completed else (o.recipient_lng if o else None),
             "prepay_address": o.prepay_address if o else "",
             "prepay_lat": o.prepay_lat if o else None,
             "prepay_lng": o.prepay_lng if o else None,
@@ -470,6 +513,7 @@ async def get_rider_dashboard(
             "total_centavos": o.total_centavos if o else 0,
             "collectible_centavos": collectible_c,
             "fee_waived_estimate": fee_waived_est,
+            "is_late_risk": is_late_risk,
             "payer_mode": o.payer_mode if o else "buyer_dropoff",
         }
 
@@ -535,6 +579,7 @@ async def get_rider_dashboard(
         "earnings_today_centavos": earnings_today,
         "cash_held_centavos": cash_held,
         "carry_cap_centavos": carry_cap,
+        "carry_cap_blocked": cash_held >= carry_cap,
         "pending_offers": [
             {
                 "id": str(o.id),
@@ -558,7 +603,7 @@ async def get_rider_dashboard(
                 "id": str(c.id),
                 "order_id": str(c.order_id),
                 "completed_at": c.completed_at.isoformat() if c.completed_at else None,
-                **_order_summary(c.order_id),
+                **_order_summary(c.order_id, mask_completed=True),
             }
             for c in history_rows
         ],

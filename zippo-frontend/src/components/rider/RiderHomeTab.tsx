@@ -1,11 +1,12 @@
 import type { RiderDashboardPayload } from "@/components/rider/RiderPortal";
 import { peso } from "@/lib/format/currency";
-import { JobOfferCard } from "@/components/rider/JobOfferCard";
-import { ActiveRiderJobCard } from "@/components/rider/ActiveRiderJobCard";
+import { RiderActiveQueue } from "@/components/rider/RiderActiveQueue";
 import { RiderLiveMap } from "@/components/rider/RiderLiveMap";
 
 type RiderHomeTabProps = {
   dashboard: RiderDashboardPayload;
+  selectedOrderId: string | null;
+  onSelectOrder: (orderId: string) => void;
   onRefresh: () => Promise<void>;
   onOpenCash: () => void;
   onOpenProfile?: () => void;
@@ -13,12 +14,15 @@ type RiderHomeTabProps = {
 
 export function RiderHomeTab({
   dashboard,
+  selectedOrderId,
+  onSelectOrder,
   onRefresh,
   onOpenCash,
   onOpenProfile,
 }: RiderHomeTabProps) {
-  const activeAssignment = dashboard.active_assignments[0] ?? null;
-  const pendingOffer = dashboard.pending_offers[0] ?? null;
+  const hasActiveOrOffer =
+    dashboard.active_assignments.length > 0 ||
+    (dashboard.online && dashboard.pending_offers.length > 0);
   const cashHeld = Math.round(dashboard.cash_held_centavos / 100);
   const carryCap = Math.round(dashboard.carry_cap_centavos / 100);
   const earningsToday = Math.round(dashboard.earnings_today_centavos / 100);
@@ -46,7 +50,26 @@ export function RiderHomeTab({
           <small className="text-[8px] text-muted">{peso(carryCap)} carry cap</small>
         </div>
       </div>
-      <RiderLiveMap dashboard={dashboard} onRefresh={onRefresh} />
+      <RiderLiveMap
+        dashboard={dashboard}
+        selectedOrderId={selectedOrderId}
+        onRefresh={onRefresh}
+      />
+      {dashboard.carry_cap_blocked && (
+        <div className="my-4 flex items-center justify-between gap-3 rounded-[10px] border border-[#ebc2c6] bg-rose p-3.5 text-[10px] text-burgundy">
+          <span>
+            <strong>Carry cap reached ({peso(cashHeld)} / {peso(carryCap)}):</strong> New job offers
+            and claims are paused until you submit cash remittance.
+          </span>
+          <button
+            type="button"
+            onClick={onOpenCash}
+            className="shrink-0 border-0 bg-transparent text-[10px] font-bold text-burgundy underline"
+          >
+            Remit now
+          </button>
+        </div>
+      )}
       {dashboard.verification_status !== "verified" && (
         <div className="my-4 flex items-center justify-between gap-3 rounded-[10px] border border-[#eed8af] bg-[#fff9ee] p-3.5 text-[10px] text-[#754a04]">
           <span>
@@ -75,10 +98,13 @@ export function RiderHomeTab({
           </p>
         </section>
       )}
-      {activeAssignment ? (
-        <ActiveRiderJobCard assignment={activeAssignment} onRefresh={onRefresh} />
-      ) : dashboard.online && pendingOffer ? (
-        <JobOfferCard offer={pendingOffer} onRefresh={onRefresh} />
+      {hasActiveOrOffer ? (
+        <RiderActiveQueue
+          dashboard={dashboard}
+          selectedOrderId={selectedOrderId}
+          onSelectOrder={onSelectOrder}
+          onRefresh={onRefresh}
+        />
       ) : (
         <section className="my-5 rounded-[12px] border border-dashed border-[#d4ccca] bg-white p-[26px] text-center">
           <strong>No active dispatch offers</strong>
