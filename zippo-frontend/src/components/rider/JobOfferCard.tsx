@@ -135,11 +135,7 @@ export function JobOfferCard({
         >
           Decline
         </button>
-        <button
-          className={buttonClass()}
-          disabled={busy}
-          onClick={() => void handleAccept()}
-        >
+        <button className={buttonClass()} disabled={busy} onClick={() => void handleAccept()}>
           Accept job
         </button>
       </div>

@@ -30,7 +30,11 @@ type RiderProfileDTO = {
   }>;
 };
 
-export function RiderProfileTab({ onRefreshDashboard }: { onRefreshDashboard: () => Promise<void> }) {
+export function RiderProfileTab({
+  onRefreshDashboard,
+}: {
+  onRefreshDashboard: () => Promise<void>;
+}) {
   const { showNotice } = useNotice();
   const [profile, setProfile] = useState<RiderProfileDTO | null>(null);
   const [fullName, setFullName] = useState("");
@@ -181,7 +185,9 @@ export function RiderProfileTab({ onRefreshDashboard }: { onRefreshDashboard: ()
                 <strong>{doc.doc_type}</strong>
                 <small className="mt-[3px] text-[7px] text-muted">
                   {doc.status.replaceAll("_", " ")}
-                  {doc.expires_at ? ` · expires ${new Date(doc.expires_at).toLocaleDateString()}` : ""}
+                  {doc.expires_at
+                    ? ` · expires ${new Date(doc.expires_at).toLocaleDateString()}`
+                    : ""}
                 </small>
                 {doc.file_url && (
                   <a
@@ -242,7 +248,12 @@ export function RiderProfileTab({ onRefreshDashboard }: { onRefreshDashboard: ()
           </label>
           <button
             type="button"
-            className={buttonClass({ variant: "secondary", full: true, size: "xs", className: "mt-3" })}
+            className={buttonClass({
+              variant: "secondary",
+              full: true,
+              size: "xs",
+              className: "mt-3",
+            })}
             disabled={uploadingDoc}
             onClick={() => void handleSubmitUrl()}
           >

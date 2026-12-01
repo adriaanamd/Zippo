@@ -46,11 +46,7 @@ export function RiderJobsTab({
 
   return (
     <>
-      <RiderLiveMap
-        dashboard={dashboard}
-        selectedOrderId={selectedOrderId}
-        onRefresh={onRefresh}
-      />
+      <RiderLiveMap dashboard={dashboard} selectedOrderId={selectedOrderId} onRefresh={onRefresh} />
       <RiderActiveQueue
         dashboard={dashboard}
         selectedOrderId={selectedOrderId}
@@ -81,7 +77,8 @@ export function RiderJobsTab({
                   {job.order_code} · {job.vendor_name} → {job.recipient_address}
                 </strong>
                 <small className="mt-1 text-[7px] text-muted">
-                  Collect {peso(Math.round(job.total_centavos / 100))} · {job.payer_mode.replaceAll("_", " ")}
+                  Collect {peso(Math.round(job.total_centavos / 100))} ·{" "}
+                  {job.payer_mode.replaceAll("_", " ")}
                 </small>
               </div>
               <b>{peso(Math.round(job.delivery_fee_centavos / 100))}</b>

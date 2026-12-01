@@ -207,7 +207,11 @@ export function ActiveRiderJobCard({
       <p className="text-[11px] text-muted">
         {assignment.vendor_name} → {assignment.recipient_name} ({assignment.recipient_address})
       </p>
-      {(assignment.product_name || assignment.delivery_notes || assignment.buyer_phone || assignment.vendor_phone || navHref) && (
+      {(assignment.product_name ||
+        assignment.delivery_notes ||
+        assignment.buyer_phone ||
+        assignment.vendor_phone ||
+        navHref) && (
         <div className="mt-3 space-y-1.5 rounded-[10px] border border-line bg-warm p-3 text-[10px]">
           {assignment.product_name && (
             <div className="flex flex-wrap items-center gap-2">
@@ -367,7 +371,9 @@ export function ActiveRiderJobCard({
                     )
                   }
                 >
-                  <option value="failed_delivery">Failed delivery (unreachable / bad address)</option>
+                  <option value="failed_delivery">
+                    Failed delivery (unreachable / bad address)
+                  </option>
                   <option value="refused_at_door">Recipient refused at door / no cash</option>
                 </select>
               </label>

@@ -44,22 +44,18 @@ export function RiderHomeTab({
         </div>
         <div className="flex flex-col p-[17px] max-mobile:px-2 max-mobile:py-[11px]">
           <span className="text-[8px] text-muted">Cash held</span>
-          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">
-            {peso(cashHeld)}
-          </strong>
+          <strong className="my-[5px] text-[20px] max-mobile:text-[15px]">{peso(cashHeld)}</strong>
           <small className="text-[8px] text-muted">{peso(carryCap)} carry cap</small>
         </div>
       </div>
-      <RiderLiveMap
-        dashboard={dashboard}
-        selectedOrderId={selectedOrderId}
-        onRefresh={onRefresh}
-      />
+      <RiderLiveMap dashboard={dashboard} selectedOrderId={selectedOrderId} onRefresh={onRefresh} />
       {dashboard.carry_cap_blocked && (
         <div className="my-4 flex items-center justify-between gap-3 rounded-[10px] border border-[#ebc2c6] bg-rose p-3.5 text-[10px] text-burgundy">
           <span>
-            <strong>Carry cap reached ({peso(cashHeld)} / {peso(carryCap)}):</strong> New job offers
-            and claims are paused until you submit cash remittance.
+            <strong>
+              Carry cap reached ({peso(cashHeld)} / {peso(carryCap)}):
+            </strong>{" "}
+            New job offers and claims are paused until you submit cash remittance.
           </span>
           <button
             type="button"
@@ -73,7 +69,9 @@ export function RiderHomeTab({
       {dashboard.verification_status !== "verified" && (
         <div className="my-4 flex items-center justify-between gap-3 rounded-[10px] border border-[#eed8af] bg-[#fff9ee] p-3.5 text-[10px] text-[#754a04]">
           <span>
-            <strong>Verification status: {dashboard.verification_status.replaceAll("_", " ")}</strong>
+            <strong>
+              Verification status: {dashboard.verification_status.replaceAll("_", " ")}
+            </strong>
             {" — "}
             {dashboard.verification_status === "suspended"
               ? "Your rider account is suspended. Contact ZIPPO operations."

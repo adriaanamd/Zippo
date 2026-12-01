@@ -4,10 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RIDER_TABS } from "@/lib/constants/zippo";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
-import {
-  flushRiderOfflineQueue,
-  readOfflineQueue,
-} from "@/lib/storage/riderOfflineQueue";
+import { flushRiderOfflineQueue, readOfflineQueue } from "@/lib/storage/riderOfflineQueue";
 import { useAuth } from "@/providers/AuthProvider";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
@@ -124,38 +121,41 @@ export function RiderPortal() {
   const [isOffline, setIsOffline] = useState(false);
   const [queuedCount, setQueuedCount] = useState(0);
 
-  const loadDashboard = useCallback(async (silent = false) => {
-    if (!silent) {
-      setLoading(true);
-      setError(null);
-    }
-    try {
-      const data = await apiFetch<RiderDashboardPayload>("/v1/rider/dashboard");
-      setDashboard(data);
-      setNeedsOnboarding(false);
-    } catch (err) {
+  const loadDashboard = useCallback(
+    async (silent = false) => {
       if (!silent) {
-        if (
-          err instanceof ApiClientError &&
-          err.status === 403 &&
-          err.message.toLowerCase().includes("no rider profile")
-        ) {
-          setNeedsOnboarding(true);
-          setOnboardName((prev) => prev || user?.full_name || "");
-        } else {
-          setError(
-            err instanceof ApiClientError && (err.status === 401 || err.status === 403)
-              ? "Sign in with a Rider account to manage shifts, offers, and COD cash."
-              : err instanceof ApiClientError
-                ? err.message
-                : "Unable to load rider dashboard.",
-          );
-        }
+        setLoading(true);
+        setError(null);
       }
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  }, [user?.full_name]);
+      try {
+        const data = await apiFetch<RiderDashboardPayload>("/v1/rider/dashboard");
+        setDashboard(data);
+        setNeedsOnboarding(false);
+      } catch (err) {
+        if (!silent) {
+          if (
+            err instanceof ApiClientError &&
+            err.status === 403 &&
+            err.message.toLowerCase().includes("no rider profile")
+          ) {
+            setNeedsOnboarding(true);
+            setOnboardName((prev) => prev || user?.full_name || "");
+          } else {
+            setError(
+              err instanceof ApiClientError && (err.status === 401 || err.status === 403)
+                ? "Sign in with a Rider account to manage shifts, offers, and COD cash."
+                : err instanceof ApiClientError
+                  ? err.message
+                  : "Unable to load rider dashboard.",
+            );
+          }
+        }
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [user?.full_name],
+  );
 
   useEffect(() => {
     void loadDashboard();
@@ -357,7 +357,9 @@ export function RiderPortal() {
               disabled={!dashboard.online && dashboard.verification_status !== "verified"}
               onClick={() => void toggleShift()}
             >
-              <i className={`h-2 w-2 rounded-full ${dashboard.online ? "bg-forest" : "bg-[#999]"}`} />
+              <i
+                className={`h-2 w-2 rounded-full ${dashboard.online ? "bg-forest" : "bg-[#999]"}`}
+              />
               {dashboard.online ? "Online" : "Offline"}
             </button>
           )}

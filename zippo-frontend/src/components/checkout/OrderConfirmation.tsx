@@ -8,13 +8,7 @@ import { buttonClass, eyebrowClass, plainLinkClass } from "@/lib/styles/primitiv
 import { ArrowIcon } from "@/components/icons/ArrowIcon";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 
-export function OrderConfirmation({
-  gift,
-  order,
-}: {
-  gift: Gift;
-  order: BackendOrder;
-}) {
+export function OrderConfirmation({ gift, order }: { gift: Gift; order: BackendOrder }) {
   const router = useRouter();
   const cashDue = Math.round(order.total_php);
 

@@ -5,7 +5,12 @@ import { ApiClientError, apiFetch } from "@/lib/api/client";
 import { enqueueRiderRequest } from "@/lib/storage/riderOfflineQueue";
 import { useNotice } from "@/providers/NoticeProvider";
 import type { RiderDashboardPayload } from "@/components/rider/RiderPortal";
-import { buttonClass, cardHeadingClass, dataCardClass, eyebrowClass } from "@/lib/styles/primitives";
+import {
+  buttonClass,
+  cardHeadingClass,
+  dataCardClass,
+  eyebrowClass,
+} from "@/lib/styles/primitives";
 import { DeliveryMap, type GeoMapPin, type GeoMapRoute } from "@/components/ui/DeliveryMap";
 import { StatusPill } from "@/components/ui/StatusPill";
 
@@ -54,7 +59,9 @@ export function RiderLiveMap({ dashboard, selectedOrderId, onRefresh }: RiderLiv
           });
           if (successMsg) showNotice("Offline — GPS update queued to sync.");
         } else if (successMsg) {
-          showNotice(err instanceof ApiClientError ? err.message : "Failed to update GPS location.");
+          showNotice(
+            err instanceof ApiClientError ? err.message : "Failed to update GPS location.",
+          );
         }
       } finally {
         setUpdatingLoc(false);
@@ -95,7 +102,9 @@ export function RiderLiveMap({ dashboard, selectedOrderId, onRefresh }: RiderLiv
       return;
     }
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      showNotice("Browser geolocation unavailable. Click anywhere on the map to set your position.");
+      showNotice(
+        "Browser geolocation unavailable. Click anywhere on the map to set your position.",
+      );
       return;
     }
     setUpdatingLoc(true);
@@ -312,7 +321,9 @@ export function RiderLiveMap({ dashboard, selectedOrderId, onRefresh }: RiderLiv
               }
             : undefined
         }
-        badge={dashboard.online ? "Click map or drag YOU pin to update GPS" : "Go online to share GPS"}
+        badge={
+          dashboard.online ? "Click map or drag YOU pin to update GPS" : "Go online to share GPS"
+        }
       />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-[10px] text-muted">

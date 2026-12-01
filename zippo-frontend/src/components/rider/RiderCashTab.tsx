@@ -62,7 +62,9 @@ export function RiderCashTab({ onRefreshDashboard }: { onRefreshDashboard: () =>
   const capPhp = Math.round((cash?.carry_cap_centavos ?? 500000) / 100);
   const earningsTotalPhp = Math.round((cash?.earnings_total_centavos ?? 0) / 100);
   const earningsTodayPhp = Math.round((cash?.earnings_today_centavos ?? 0) / 100);
-  const netRemitPhp = Math.round((cash?.net_remittance_centavos ?? cash?.balance_centavos ?? 0) / 100);
+  const netRemitPhp = Math.round(
+    (cash?.net_remittance_centavos ?? cash?.balance_centavos ?? 0) / 100,
+  );
   const surplusPayoutPhp = Math.round((cash?.surplus_payout_centavos ?? 0) / 100);
   const pct = capPhp > 0 ? Math.min(100, Math.round((balancePhp / capPhp) * 100)) : 0;
 

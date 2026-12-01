@@ -159,9 +159,7 @@ export function CheckoutView() {
     setLoading(true);
     try {
       const idemKey = `web-${cart.id}-${Date.now()}`;
-      const generatedPin = isSurprise
-        ? undefined
-        : String(Math.floor(1000 + Math.random() * 9000));
+      const generatedPin = isSurprise ? undefined : String(Math.floor(1000 + Math.random() * 9000));
       const order = await apiFetch<BackendOrder>("/v1/orders", {
         method: "POST",
         headers: { "Idempotency-Key": idemKey },

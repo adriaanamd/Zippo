@@ -53,7 +53,9 @@ export function AuthFormPanel() {
         setMode("verify");
       } else {
         const loggedUser = await signIn(email, password);
-        router.push(loggedUser.roles.includes("rider") ? "/rider/dashboard" : "/app/recommendations");
+        router.push(
+          loggedUser.roles.includes("rider") ? "/rider/dashboard" : "/app/recommendations",
+        );
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
