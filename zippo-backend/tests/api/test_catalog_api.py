@@ -84,6 +84,13 @@ async def test_vendor_and_product_api_flow() -> None:
         get_prod = await client.get(f"/v1/products/{product_id}")
         assert get_prod.status_code == 200
         assert get_prod.json()["price_php"] == 520.0
+        assert get_prod.json()["shop_name"] == "Mila's Bakehouse"
+        assert get_prod.json()["vendor_lat"] == 14.832
+        assert get_prod.json()["vendor_lng"] == 120.281
+
+        list_by_vendor = await client.get(f"/v1/products?vendor_id={vendor_id}")
+        assert list_by_vendor.status_code == 200
+        assert [p["id"] for p in list_by_vendor.json()] == [product_id]
 
         get_ven = await client.get(f"/v1/vendors/{vendor_id}")
         assert get_ven.status_code == 200

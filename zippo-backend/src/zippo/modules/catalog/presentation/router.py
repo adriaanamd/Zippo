@@ -190,6 +190,7 @@ async def get_catalog_summary(
 @router.get("/products", response_model=list[ProductResponse])
 async def list_public_products(
     category: str | None = None,
+    vendor_id: UUID | None = None,
     budget_max_centavos: int = 10_000_000,
     service: CatalogService = Depends(get_catalog_service),
 ) -> list[ProductResponse]:
@@ -201,7 +202,8 @@ async def list_public_products(
     filtered = [
         p
         for p in products
-        if not cat_norm or p.category_name.strip().lower() == cat_norm
+        if (not cat_norm or p.category_name.strip().lower() == cat_norm)
+        and (vendor_id is None or p.vendor_id == vendor_id)
     ]
     return [_product_to_resp(p, vendors.get(p.vendor_id)) for p in filtered]
 
@@ -219,7 +221,9 @@ async def get_product(
     product_id: UUID,
     service: CatalogService = Depends(get_catalog_service),
 ) -> ProductResponse:
-    return _product_to_resp(await service.get_product(product_id))
+    product = await service.get_product(product_id)
+    vendor = await service._vendors.get_by_id(product.vendor_id)
+    return _product_to_resp(product, vendor)
 
 
 @router.get("/vendor/profile", response_model=VendorResponse)
