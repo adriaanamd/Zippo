@@ -14,69 +14,48 @@ import { RiderCashTab } from "@/components/rider/RiderCashTab";
 import { RiderHistoryTab } from "@/components/rider/RiderHistoryTab";
 import { RiderProfileTab } from "@/components/rider/RiderProfileTab";
 
-export type RiderOfferDTO = {
+export type RiderOrderSummaryFields = {
+  order_code: string;
+  order_status: string;
+  product_name?: string;
+  quantity?: number;
+  is_food?: boolean;
+  is_surprise?: boolean;
+  hide_sender_name?: boolean;
+  delivery_notes?: string;
+  vendor_name: string;
+  vendor_area: string;
+  vendor_address: string;
+  vendor_lat: number | null;
+  vendor_lng: number | null;
+  recipient_name: string;
+  recipient_address: string;
+  recipient_lat: number | null;
+  recipient_lng: number | null;
+  window_start: string | null;
+  window_end: string | null;
+  delivery_fee_centavos: number;
+  total_centavos: number;
+  collectible_centavos?: number;
+  fee_waived_estimate?: boolean;
+  payer_mode: string;
+};
+
+export type RiderOfferDTO = RiderOrderSummaryFields & {
   id: string;
   order_id: string;
   status: string;
   expires_at: string;
-  order_code: string;
-  order_status: string;
-  vendor_name: string;
-  vendor_area: string;
-  vendor_address: string;
-  vendor_lat: number | null;
-  vendor_lng: number | null;
-  recipient_name: string;
-  recipient_address: string;
-  recipient_lat: number | null;
-  recipient_lng: number | null;
-  window_start: string | null;
-  window_end: string | null;
-  delivery_fee_centavos: number;
-  total_centavos: number;
-  payer_mode: string;
 };
 
-export type RiderAssignmentDTO = {
+export type RiderAssignmentDTO = RiderOrderSummaryFields & {
   id: string;
   order_id: string;
   status: string;
-  order_code: string;
-  order_status: string;
-  vendor_name: string;
-  vendor_area: string;
-  vendor_address: string;
-  vendor_lat: number | null;
-  vendor_lng: number | null;
-  recipient_name: string;
-  recipient_address: string;
-  recipient_lat: number | null;
-  recipient_lng: number | null;
-  window_start: string | null;
-  window_end: string | null;
-  delivery_fee_centavos: number;
-  total_centavos: number;
-  payer_mode: string;
 };
 
-export type RiderAvailableOrderDTO = {
+export type RiderAvailableOrderDTO = RiderOrderSummaryFields & {
   order_id: string;
-  order_code: string;
-  order_status: string;
-  vendor_name: string;
-  vendor_area: string;
-  vendor_address: string;
-  vendor_lat: number | null;
-  vendor_lng: number | null;
-  recipient_name: string;
-  recipient_address: string;
-  recipient_lat: number | null;
-  recipient_lng: number | null;
-  window_start: string | null;
-  window_end: string | null;
-  delivery_fee_centavos: number;
-  total_centavos: number;
-  payer_mode: string;
 };
 
 export type RiderCompletedJobDTO = {

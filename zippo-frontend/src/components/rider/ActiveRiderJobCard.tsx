@@ -37,7 +37,9 @@ export function ActiveRiderJobCard({
   const [busy, setBusy] = useState(false);
   const [recipientCode, setRecipientCode] = useState("");
   const stage = stageIndexForOrderStatus(assignment.order_status);
-  const totalPhp = Math.round(assignment.total_centavos / 100);
+  const collectibleCentavos = assignment.collectible_centavos ?? assignment.total_centavos;
+  const totalPhp = Math.round(collectibleCentavos / 100);
+  const feeWaived = Boolean(assignment.fee_waived_estimate);
 
   const handleAction = async () => {
     setBusy(true);
@@ -50,13 +52,21 @@ export function ActiveRiderJobCard({
           method: "POST",
           body: JSON.stringify({
             photo_url: `https://proofs.zippo.local/${assignment.order_code}.jpg`,
-            recipient_code: recipientCode.trim() || null,
+            recipient_code: assignment.is_surprise ? null : recipientCode.trim() || null,
           }),
         });
         showNotice("Delivery proof recorded.");
       } else if (assignment.order_status === "delivered") {
-        await apiFetch(`/v1/rider/jobs/${assignment.order_id}/collect-cash`, { method: "POST" });
-        showNotice(`Collected ${peso(totalPhp)} COD cash.`);
+        const res = await apiFetch<{ collected_centavos: number; fee_waived: boolean }>(
+          `/v1/rider/jobs/${assignment.order_id}/collect-cash`,
+          { method: "POST" },
+        );
+        const collectedPhp = Math.round(res.collected_centavos / 100);
+        showNotice(
+          res.fee_waived
+            ? `Collected ${peso(collectedPhp)} COD cash (delivery fee waived for late SLA).`
+            : `Collected ${peso(collectedPhp)} COD cash.`,
+        );
       }
       await onRefresh();
     } catch (err) {
@@ -72,7 +82,9 @@ export function ActiveRiderJobCard({
       : assignment.order_status === "picked_up"
         ? "Mark delivered"
         : assignment.order_status === "delivered"
-          ? `Collect ${peso(totalPhp)} cash`
+          ? feeWaived
+            ? `Collect ${peso(totalPhp)} cash (late fee waived)`
+            : `Collect ${peso(totalPhp)} cash`
           : null;
 
   return (

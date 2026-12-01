@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -11,8 +11,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.cash.infrastructure.models import RiderCashBalanceORM
-from zippo.modules.catalog.infrastructure.models import VendorORM
+from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.dispatch.application.use_cases import DispatchService
+from zippo.modules.dispatch.domain.models import AssignmentStatus
 from zippo.modules.dispatch.infrastructure.models import DeliveryAssignmentORM
 from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDeliveryAssignmentRepository,
@@ -34,6 +35,7 @@ from zippo.modules.identity.presentation.dependencies import (
 from zippo.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.modules.orders.infrastructure.models import OrderEventORM, OrderORM
+from zippo.shared.domain.exceptions import ConflictError, NotFoundError
 from zippo.shared.domain.value_objects import uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
@@ -224,14 +226,14 @@ async def get_rider_dashboard(
     carry_cap = bal_row.carry_cap_centavos if bal_row else 500_000
     cash_held = bal_row.balance_centavos if bal_row else 0
 
-    # Completed assignments for history + today stats
+    # Completed assignments (for cash-pending check + history + today stats)
     completed_rows = (
         (
             await session.execute(
                 select(DeliveryAssignmentORM)
                 .where(
                     DeliveryAssignmentORM.rider_id == rider.id,
-                    DeliveryAssignmentORM.status == "completed",
+                    DeliveryAssignmentORM.status == AssignmentStatus.COMPLETED.value,
                 )
                 .order_by(DeliveryAssignmentORM.completed_at.desc())
             )
@@ -257,7 +259,9 @@ async def get_rider_dashboard(
         row.order_id
         for row in (
             await session.execute(
-                select(DeliveryAssignmentORM).where(DeliveryAssignmentORM.status == "active")
+                select(DeliveryAssignmentORM).where(
+                    DeliveryAssignmentORM.status == AssignmentStatus.ACTIVE.value
+                )
             )
         )
         .scalars()
@@ -296,13 +300,44 @@ async def get_rider_dashboard(
         if vendor_ids
         else {}
     )
+    product_ids = {o.product_id for o in orders_map.values()}
+    products_map = (
+        {
+            p.id: p
+            for p in (
+                await session.execute(select(ProductORM).where(ProductORM.id.in_(product_ids)))
+            )
+            .scalars()
+            .all()
+        }
+        if product_ids
+        else {}
+    )
+
+    now_utc = datetime.now(UTC)
 
     def _order_summary(oid: UUID) -> dict[str, object]:
         o = orders_map.get(oid)
         v = vendors_map.get(o.vendor_id) if o else None
+        p = products_map.get(o.product_id) if o else None
+        win_end = (
+            o.window_end if (o and o.window_end.tzinfo) else o.window_end.replace(tzinfo=UTC)
+        ) if o else None
+        fee_waived_est = bool(win_end and now_utc > (win_end + timedelta(minutes=15)))
+        collectible_c = (
+            max(0, o.total_centavos - o.delivery_fee_centavos)
+            if (o and fee_waived_est)
+            else (o.total_centavos if o else 0)
+        )
         return {
             "order_code": o.order_code if o else str(oid)[:8],
             "order_status": o.status if o else "",
+            "product_name": p.name if p else "",
+            "quantity": o.quantity if o else 1,
+            "is_food": p.is_food if p else False,
+            "is_surprise": o.is_surprise if o else False,
+            "hide_sender_name": o.hide_sender_name if o else False,
+            "delivery_notes": o.delivery_notes if o else "",
             "vendor_name": v.shop_name if v else "",
             "vendor_area": v.area if v else "",
             "vendor_address": v.address_line if v else "",
@@ -316,16 +351,54 @@ async def get_rider_dashboard(
             "window_end": o.window_end.isoformat() if o else None,
             "delivery_fee_centavos": o.delivery_fee_centavos if o else 0,
             "total_centavos": o.total_centavos if o else 0,
+            "collectible_centavos": collectible_c,
+            "fee_waived_estimate": fee_waived_est,
             "payer_mode": o.payer_mode if o else "buyer_dropoff",
         }
 
-    today = datetime.now(UTC).date()
+    # Keep delivered orders awaiting COD cash collection in active_assignments
+    active_ids = {a.order_id for a in assignments}
+    pending_cash_completed = [
+        c
+        for c in completed_rows
+        if c.order_id not in active_ids
+        and c.order_id in orders_map
+        and orders_map[c.order_id].status == OrderStatus.DELIVERED.value
+    ]
+    history_rows = [
+        c
+        for c in completed_rows
+        if not (
+            c.order_id in orders_map
+            and orders_map[c.order_id].status == OrderStatus.DELIVERED.value
+        )
+    ]
+
+    today = now_utc.date()
     jobs_today = await service._assignments.count_today_for_rider(rider.id)
     earnings_today = sum(
         (orders_map[c.order_id].delivery_fee_centavos if c.order_id in orders_map else 0)
-        for c in completed_rows
+        for c in history_rows
         if c.completed_at and c.completed_at.date() == today
     )
+
+    active_payload = [
+        {
+            "id": str(a.id),
+            "order_id": str(a.order_id),
+            "status": a.status.value,
+            **_order_summary(a.order_id),
+        }
+        for a in assignments
+    ] + [
+        {
+            "id": str(c.id),
+            "order_id": str(c.order_id),
+            "status": c.status,
+            **_order_summary(c.order_id),
+        }
+        for c in pending_cash_completed
+    ]
 
     return {
         "rider_id": str(rider.id),
@@ -355,15 +428,7 @@ async def get_rider_dashboard(
             }
             for o in offers
         ],
-        "active_assignments": [
-            {
-                "id": str(a.id),
-                "order_id": str(a.order_id),
-                "status": a.status.value,
-                **_order_summary(a.order_id),
-            }
-            for a in assignments
-        ],
+        "active_assignments": active_payload,
         "available_orders": [
             {
                 "order_id": str(o.id),
@@ -378,7 +443,7 @@ async def get_rider_dashboard(
                 "completed_at": c.completed_at.isoformat() if c.completed_at else None,
                 **_order_summary(c.order_id),
             }
-            for c in completed_rows
+            for c in history_rows
         ],
     }
 
@@ -392,26 +457,31 @@ async def claim_ready_order(
 ) -> dict[str, str]:
     rider = await service._require_rider_by_user(principal.user_id)
     rider.assert_eligible_for_shift()
-    assignment = await service.reassign_order(order_id=order_id, new_rider_id=rider.id)
+    if await service._shifts.get_active_shift(rider.id) is None:
+        raise ConflictError("Go online before claiming a delivery")
     order_row = await session.get(OrderORM, order_id)
-    if order_row is not None and order_row.status in {
-        OrderStatus.READY.value,
-        OrderStatus.NEEDS_DISPATCH.value,
-    }:
-        prev = order_row.status
-        order_row.status = OrderStatus.RIDER_ASSIGNED.value
-        session.add(
-            OrderEventORM(
-                id=uuid7(),
-                order_id=order_id,
-                from_status=prev,
-                to_status=OrderStatus.RIDER_ASSIGNED.value,
-                actor_id=principal.user_id,
-                reason="Rider claimed available delivery",
-                created_at=datetime.now(UTC),
-            )
+    if order_row is None:
+        raise NotFoundError("Order not found")
+    if order_row.status not in {OrderStatus.READY.value, OrderStatus.NEEDS_DISPATCH.value}:
+        raise ConflictError("Order is not available to claim")
+    if await service._assignments.get_active_for_order(order_id) is not None:
+        raise ConflictError("Order already has an active rider assignment")
+
+    assignment = await service.reassign_order(order_id=order_id, new_rider_id=rider.id)
+    prev = order_row.status
+    order_row.status = OrderStatus.RIDER_ASSIGNED.value
+    session.add(
+        OrderEventORM(
+            id=uuid7(),
+            order_id=order_id,
+            from_status=prev,
+            to_status=OrderStatus.RIDER_ASSIGNED.value,
+            actor_id=principal.user_id,
+            reason="Rider claimed available delivery",
+            created_at=datetime.now(UTC),
         )
-        await session.flush()
+    )
+    await session.flush()
     return {"assignment_id": str(assignment.id), "order_id": str(order_id)}
 
 

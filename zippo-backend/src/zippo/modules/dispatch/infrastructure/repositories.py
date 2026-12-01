@@ -324,8 +324,12 @@ class SqlAlchemyDeliveryAssignmentRepository:
         return [self._to_domain(r) for r in rows]
 
     async def count_today_for_rider(self, rider_id: UUID) -> int:
+        now = datetime.now(UTC)
+        start_of_day = datetime(now.year, now.month, now.day, tzinfo=UTC)
         stmt = select(func.count(DeliveryAssignmentORM.id)).where(
-            DeliveryAssignmentORM.rider_id == rider_id
+            DeliveryAssignmentORM.rider_id == rider_id,
+            DeliveryAssignmentORM.assigned_at >= start_of_day,
+            DeliveryAssignmentORM.status != AssignmentStatus.REASSIGNED.value,
         )
         return int((await self._session.execute(stmt)).scalar_one())
 
