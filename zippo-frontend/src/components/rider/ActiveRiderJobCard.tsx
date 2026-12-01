@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { RIDER_JOB_STAGES } from "@/lib/constants/zippo";
-import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { ApiClientError, apiFetch, resolveMediaUrl } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
 import { useNotice } from "@/providers/NoticeProvider";
 import type { RiderAssignmentDTO } from "@/components/rider/RiderPortal";
-import { buttonClass, fieldInputClass } from "@/lib/styles/primitives";
+import { buttonClass, fieldInputClass, fieldLabelClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 import { StatusPill } from "@/components/ui/StatusPill";
 
@@ -35,13 +35,45 @@ export function ActiveRiderJobCard({
 }) {
   const { showNotice } = useNotice();
   const [busy, setBusy] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [proofPhotoUrl, setProofPhotoUrl] = useState<string>("");
   const [recipientCode, setRecipientCode] = useState("");
   const stage = stageIndexForOrderStatus(assignment.order_status);
   const collectibleCentavos = assignment.collectible_centavos ?? assignment.total_centavos;
   const totalPhp = Math.round(collectibleCentavos / 100);
   const feeWaived = Boolean(assignment.fee_waived_estimate);
 
+  const handlePhotoSelect = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await apiFetch<{ photo_url: string }>(
+        `/v1/rider/jobs/${assignment.order_id}/proof-photo`,
+        { method: "POST", body: form },
+      );
+      setProofPhotoUrl(res.photo_url);
+      showNotice("Proof photo uploaded.");
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to upload proof photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
   const handleAction = async () => {
+    if (assignment.order_status === "picked_up") {
+      if (!proofPhotoUrl) {
+        showNotice("Upload a proof-of-delivery photo first.");
+        return;
+      }
+      if (!assignment.is_surprise && !/^\d{4}$/.test(recipientCode.trim())) {
+        showNotice("Enter the 4-digit numeric recipient confirmation PIN.");
+        return;
+      }
+    }
     setBusy(true);
     try {
       if (assignment.order_status === "rider_assigned") {
@@ -51,8 +83,8 @@ export function ActiveRiderJobCard({
         await apiFetch(`/v1/rider/jobs/${assignment.order_id}/deliver`, {
           method: "POST",
           body: JSON.stringify({
-            photo_url: `https://proofs.zippo.local/${assignment.order_code}.jpg`,
-            recipient_code: assignment.is_surprise ? null : recipientCode.trim() || null,
+            photo_url: proofPhotoUrl,
+            recipient_code: assignment.is_surprise ? null : recipientCode.trim(),
           }),
         });
         showNotice("Delivery proof recorded.");
@@ -124,17 +156,50 @@ export function ActiveRiderJobCard({
         })}
       </div>
       {assignment.order_status === "picked_up" && (
-        <input
-          className={`${fieldInputClass} mb-3`}
-          placeholder="Optional 4-digit recipient code"
-          value={recipientCode}
-          onChange={(e) => setRecipientCode(e.target.value)}
-        />
+        <div className="mb-3 space-y-2.5 rounded-[10px] border border-line bg-warm p-3">
+          {assignment.is_surprise ? (
+            <p className="m-0 rounded-[7px] bg-[#fff2dc] px-2.5 py-2 text-[9px] font-semibold text-[#8b5808]">
+              Surprise gift — photo proof only. Do not ask for a PIN
+              {assignment.hide_sender_name ? " or reveal the sender's name." : "."}
+            </p>
+          ) : (
+            <label className={fieldLabelClass}>
+              4-digit recipient confirmation PIN (required)
+              <input
+                className={fieldInputClass}
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="e.g. 4829"
+                value={recipientCode}
+                onChange={(e) => setRecipientCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              />
+            </label>
+          )}
+          <label className={fieldLabelClass}>
+            Proof-of-delivery photo (required)
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              disabled={uploadingPhoto}
+              onChange={(e) => void handlePhotoSelect(e)}
+              className="mt-1 block w-full text-[10px] text-muted file:mr-3 file:rounded-[7px] file:border file:border-line file:bg-white file:px-2.5 file:py-1.5 file:text-[9px] file:font-bold file:text-ink"
+            />
+          </label>
+          {uploadingPhoto && <p className="m-0 text-[9px] text-muted">Uploading proof photo…</p>}
+          {proofPhotoUrl && (
+            <img
+              src={resolveMediaUrl(proofPhotoUrl) ?? ""}
+              alt="Proof of delivery preview"
+              className="h-32 w-full rounded-[8px] border border-line object-cover"
+            />
+          )}
+        </div>
       )}
       {actionLabel ? (
         <button
           className={buttonClass({ full: true })}
-          disabled={busy}
+          disabled={busy || uploadingPhoto}
           onClick={() => void handleAction()}
         >
           {busy ? "Updating…" : actionLabel}

@@ -46,6 +46,19 @@ export function OrderConfirmation({
           <span className="mb-[5px] block text-[9px] text-muted">Payer</span>
           <strong className="block">{order.payer_mode.replaceAll("_", " ")}</strong>
         </div>
+        {order.recipient_pin && (
+          <div className="col-span-2 border-t border-line bg-warm p-[18px]">
+            <span className="mb-[5px] block text-[9px] text-muted">
+              4-digit delivery confirmation PIN
+            </span>
+            <strong className="font-mono text-[18px] tracking-[0.2em] text-burgundy">
+              {order.recipient_pin}
+            </strong>
+            <small className="mt-1 block text-[9px] text-muted">
+              Share this PIN with the recipient for handoff verification.
+            </small>
+          </div>
+        )}
       </div>
       <button className={buttonClass()} onClick={() => router.push("/app/orders")}>
         Track my order <ArrowIcon />

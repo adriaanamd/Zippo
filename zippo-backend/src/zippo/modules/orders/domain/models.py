@@ -70,6 +70,7 @@ class Order:
     is_surprise: bool = False
     hide_sender_name: bool = False
     gift_message: str = ""
+    expected_recipient_code: str | None = None
     budget_max: Money | None = None
     status: OrderStatus = OrderStatus.AWAITING_VENDOR
     events: list[OrderEvent] = field(default_factory=list)
@@ -144,6 +145,8 @@ class Order:
         if not self.is_surprise:
             if not recipient_code or len(recipient_code) != 4 or not recipient_code.isdigit():
                 raise ValidationError("A 4-digit numeric recipient code is required")
+            if self.expected_recipient_code and recipient_code != self.expected_recipient_code:
+                raise ValidationError("Recipient confirmation code does not match")
             stored_code: str | None = recipient_code
         else:
             stored_code = None

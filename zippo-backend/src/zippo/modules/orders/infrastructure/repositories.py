@@ -86,6 +86,7 @@ class SqlAlchemyOrderRepository:
                     is_surprise=order.is_surprise,
                     hide_sender_name=order.hide_sender_name,
                     gift_message=order.gift_message,
+                    expected_recipient_code=order.expected_recipient_code,
                     created_at=order.created_at or datetime.now(UTC),
                 )
             )
@@ -131,6 +132,7 @@ class SqlAlchemyOrderRepository:
             is_surprise=row.is_surprise,
             hide_sender_name=row.hide_sender_name,
             gift_message=row.gift_message,
+            expected_recipient_code=row.expected_recipient_code,
             budget_max=Money(centavos=row.budget_max_centavos) if row.budget_max_centavos else None,
             status=OrderStatus(row.status),
             events=[

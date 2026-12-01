@@ -55,6 +55,7 @@ export function CheckoutView() {
   });
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [giftMessage, setGiftMessage] = useState(() => giftNote);
+  const [isSurprise, setIsSurprise] = useState(false);
   const [recipientAcceptedCod, setRecipientAcceptedCod] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [quote, setQuote] = useState<DeliveryQuoteResponse | null>(null);
@@ -149,6 +150,9 @@ export function CheckoutView() {
     setLoading(true);
     try {
       const idemKey = `web-${cart.id}-${Date.now()}`;
+      const generatedPin = isSurprise
+        ? undefined
+        : String(Math.floor(1000 + Math.random() * 9000));
       const order = await apiFetch<BackendOrder>("/v1/orders", {
         method: "POST",
         headers: { "Idempotency-Key": idemKey },
@@ -164,9 +168,10 @@ export function CheckoutView() {
           recipient_lat: dropoffCoords.lat,
           recipient_lng: dropoffCoords.lng,
           delivery_notes: deliveryNotes.trim(),
-          is_surprise: payer !== "recipient",
+          is_surprise: isSurprise,
           hide_sender_name: hideSenderName,
           gift_message: giftMessage.slice(0, 300),
+          expected_recipient_code: generatedPin,
           budget_max_centavos: Math.round(activeRequest.budget * 100),
           recipient_accepted_cod: payer === "recipient" ? recipientAcceptedCod : false,
         }),
@@ -347,6 +352,14 @@ export function CheckoutView() {
               />
             </label>
           </div>
+          <label className={checkRowClass}>
+            <input
+              type="checkbox"
+              checked={isSurprise}
+              onChange={(e) => setIsSurprise(e.target.checked)}
+            />{" "}
+            Surprise gift (photo-only proof; skip 4-digit recipient PIN at the door).
+          </label>
           <label className={checkRowClass}>
             <input
               type="checkbox"

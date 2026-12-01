@@ -30,6 +30,7 @@ __pycache__/
 *.sqlite3
 coverage.xml
 .coverage
+uploads/
 
 # Platform-managed agentplat state, not project source. In the
 # client-initiated single-repo workspace layout (make's `Path: "."` spec) the

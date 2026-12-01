@@ -7,8 +7,8 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, Request
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -45,11 +45,17 @@ from zippo.modules.orders.application.use_cases import (
 )
 from zippo.modules.orders.domain.models import Order, PayerMode
 from zippo.modules.orders.domain.state_machine import OrderStatus
+from zippo.modules.orders.infrastructure.models import DeliveryProofORM
 from zippo.modules.orders.infrastructure.repositories import (
     SqlAlchemyDeliveryProofRepository,
     SqlAlchemyOrderRepository,
 )
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
+from zippo.shared.infrastructure.uploads import (
+    PROOF_IMAGE_TYPES,
+    resolve_uploaded_file,
+    save_uploaded_file,
+)
 
 router = APIRouter(prefix="/v1", tags=["orders"])
 
@@ -96,6 +102,7 @@ class CreateOrderRequest(BaseModel):
     is_surprise: bool = False
     hide_sender_name: bool = False
     gift_message: str = Field(default="", max_length=300)
+    expected_recipient_code: str | None = Field(default=None, min_length=4, max_length=4)
     budget_max_centavos: int | None = None
     recipient_accepted_cod: bool = False
 
@@ -137,6 +144,8 @@ class OrderResponse(BaseModel):
     assigned_rider_name: str | None = None
     rider_lat: float | None = None
     rider_lng: float | None = None
+    recipient_pin: str | None = None
+    proof_photo_url: str | None = None
     events: list[OrderEventDTO]
 
 
@@ -162,6 +171,8 @@ def _to_order_resp(
     assigned_rider_name: str | None = None,
     rider_lat: float | None = None,
     rider_lng: float | None = None,
+    recipient_pin: str | None = None,
+    proof_photo_url: str | None = None,
 ) -> OrderResponse:
     return OrderResponse(
         id=order.id,
@@ -193,6 +204,8 @@ def _to_order_resp(
         assigned_rider_name=assigned_rider_name,
         rider_lat=rider_lat,
         rider_lng=rider_lng,
+        recipient_pin=recipient_pin,
+        proof_photo_url=proof_photo_url,
         events=[
             OrderEventDTO(
                 from_status=e.from_status.value if e.from_status else None,
@@ -210,6 +223,7 @@ async def _enrich_orders(
     session: AsyncSession,
     *,
     include_rider_tracking: bool = False,
+    include_buyer_pin: bool = False,
 ) -> list[OrderResponse]:
     if not orders:
         return []
@@ -232,6 +246,16 @@ async def _enrich_orders(
     buyers = {
         u.id: u
         for u in (await session.execute(select(UserORM).where(UserORM.id.in_(buyer_ids))))
+        .scalars()
+        .all()
+    }
+    proofs_by_order = {
+        pr.order_id: pr.photo_url
+        for pr in (
+            await session.execute(
+                select(DeliveryProofORM).where(DeliveryProofORM.order_id.in_(order_ids))
+            )
+        )
         .scalars()
         .all()
     }
@@ -298,6 +322,12 @@ async def _enrich_orders(
                 assigned_rider_name=rider_info[0] if rider_info else None,
                 rider_lat=rider_info[1] if rider_info else None,
                 rider_lng=rider_info[2] if rider_info else None,
+                recipient_pin=(
+                    o.expected_recipient_code
+                    if include_buyer_pin and not o.is_surprise
+                    else None
+                ),
+                proof_photo_url=proofs_by_order.get(o.id),
             )
         )
     return out
@@ -328,10 +358,11 @@ async def create_cod_order(
         is_surprise=payload.is_surprise,
         hide_sender_name=payload.hide_sender_name,
         gift_message=payload.gift_message,
+        expected_recipient_code=payload.expected_recipient_code,
         budget_max_centavos=payload.budget_max_centavos,
         recipient_accepted_cod=payload.recipient_accepted_cod,
     )
-    return (await _enrich_orders([order], session))[0]
+    return (await _enrich_orders([order], session, include_buyer_pin=True))[0]
 
 
 @router.get("/orders", response_model=list[OrderResponse])
@@ -341,7 +372,7 @@ async def list_my_orders(
     service: OrderService = Depends(get_order_service),
 ) -> list[OrderResponse]:
     orders = await service._orders.list_by_buyer(principal.user_id)
-    return await _enrich_orders(orders, session)
+    return await _enrich_orders(orders, session, include_buyer_pin=True)
 
 
 @router.get("/orders/{order_id}", response_model=OrderResponse)
@@ -352,7 +383,7 @@ async def get_order(
     service: OrderService = Depends(get_order_service),
 ) -> OrderResponse:
     order = await service.get_order_for_buyer(buyer_id=principal.user_id, order_id=order_id)
-    return (await _enrich_orders([order], session))[0]
+    return (await _enrich_orders([order], session, include_buyer_pin=True))[0]
 
 
 @router.get("/orders/{order_id}/track")
@@ -431,6 +462,38 @@ async def rider_pickup_order(
 ) -> OrderResponse:
     order = await service.rider_pickup(rider_user_id=principal.user_id, order_id=order_id)
     return (await _enrich_orders([order], session))[0]
+
+
+@router.post("/rider/jobs/{order_id}/proof-photo", status_code=201)
+async def upload_delivery_proof_photo(
+    order_id: UUID,
+    request: Request,
+    file: UploadFile = File(...),
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    service: OrderService = Depends(get_order_service),
+) -> dict[str, str]:
+    await service._require_assigned_rider_and_order(principal.user_id, order_id)
+    photo_url = await save_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="proofs",
+        prefix=str(order_id),
+        file=file,
+        allowed_types=PROOF_IMAGE_TYPES,
+    )
+    return {"photo_url": photo_url}
+
+
+@router.get("/uploads/proofs/{filename}")
+async def get_delivery_proof_photo(
+    filename: str,
+    request: Request,
+) -> FileResponse:
+    path, media_type = resolve_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="proofs",
+        filename=filename,
+    )
+    return FileResponse(path, media_type=media_type)
 
 
 @router.post("/rider/jobs/{order_id}/deliver", response_model=OrderResponse)

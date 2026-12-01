@@ -121,6 +121,8 @@ export type BackendOrder = {
   assigned_rider_name?: string | null;
   rider_lat?: number | null;
   rider_lng?: number | null;
+  recipient_pin?: string | null;
+  proof_photo_url?: string | null;
   events: Array<{
     from_status: string | null;
     to_status: string;
@@ -192,6 +194,12 @@ export class ApiClientError extends Error {
   }
 }
 
+export function resolveMediaUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  if (url.startsWith("/v1/")) return `/api/zippo${url}`;
+  return url;
+}
+
 /** Call FastAPI via the Next.js API-key proxy (/api/zippo/*). */
 export async function apiFetch<T>(
   path: string,
@@ -199,7 +207,12 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const { token, skipRefresh, headers, ...init } = options;
   const merged = new Headers(headers);
-  if (!merged.has("Content-Type") && init.body) {
+  if (
+    !merged.has("Content-Type") &&
+    init.body &&
+    typeof FormData !== "undefined" &&
+    !(init.body instanceof FormData)
+  ) {
     merged.set("Content-Type", "application/json");
   }
   const activeToken = token ?? readStoredToken();

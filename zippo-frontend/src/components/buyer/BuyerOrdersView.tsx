@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ORDER_TIMELINE_STEPS } from "@/lib/constants/zippo";
-import { ApiClientError, apiFetch, type BackendOrder } from "@/lib/api/client";
+import { ApiClientError, apiFetch, resolveMediaUrl, type BackendOrder } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
 import { buttonClass, eyebrowClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
@@ -304,6 +304,35 @@ export function BuyerOrdersView() {
           </p>
         </div>
       </div>
+      {(activeOrder.recipient_pin || activeOrder.proof_photo_url) && (
+        <div className="mt-[15px] grid grid-cols-2 gap-[15px] max-mobile:grid-cols-1">
+          {activeOrder.recipient_pin && (
+            <div className="rounded-[11px] border border-line bg-white p-5">
+              <span className="block text-[8px] uppercase tracking-[0.1em] text-muted">
+                Recipient delivery PIN
+              </span>
+              <strong className="mt-2 block font-mono text-[22px] tracking-[0.2em] text-burgundy">
+                {activeOrder.recipient_pin}
+              </strong>
+              <p className="mb-0 mt-1 text-[9px] text-muted">
+                The rider will ask for this 4-digit code at delivery.
+              </p>
+            </div>
+          )}
+          {activeOrder.proof_photo_url && (
+            <div className="rounded-[11px] border border-line bg-white p-5">
+              <span className="block text-[8px] uppercase tracking-[0.1em] text-muted">
+                Proof of delivery photo
+              </span>
+              <img
+                src={resolveMediaUrl(activeOrder.proof_photo_url) ?? ""}
+                alt={`Proof of delivery for ${activeOrder.order_code}`}
+                className="mt-2 h-36 w-full rounded-[8px] border border-line object-cover"
+              />
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

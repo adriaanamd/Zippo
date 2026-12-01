@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     late_risk_slack_threshold_seconds: int = 600
     m2_exploration_epsilon: float = 0.10
     osrm_base_url: str | None = None
+    uploads_dir: str = "uploads"
 
     # CORS
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]

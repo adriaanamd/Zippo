@@ -51,6 +51,7 @@ class OrderORM(Base):
     is_surprise: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     hide_sender_name: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     gift_message: Mapped[str] = mapped_column(String(300), default="", nullable=False)
+    expected_recipient_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     events: Mapped[list[OrderEventORM]] = relationship(

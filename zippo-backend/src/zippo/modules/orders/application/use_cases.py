@@ -90,6 +90,7 @@ class OrderService:
         is_surprise: bool = False,
         hide_sender_name: bool = False,
         gift_message: str = "",
+        expected_recipient_code: str | None = None,
         budget_max_centavos: int | None = None,
         recipient_accepted_cod: bool = False,
     ) -> Order:
@@ -114,6 +115,13 @@ class OrderService:
         vendor = await self._vendors.get_by_id(product.vendor_id)
         if vendor is None:
             raise NotFoundError("Vendor not found")
+
+        if expected_recipient_code is not None and not is_surprise:
+            cleaned_pin = expected_recipient_code.strip()
+            if len(cleaned_pin) != 4 or not cleaned_pin.isdigit():
+                raise ValidationError("Recipient confirmation PIN must be 4 digits")
+        else:
+            cleaned_pin = None
 
         prepay_fee = self._prepay_fee if payer_mode == PayerMode.BUYER_PREPAY else Money.zero()
         order_id = self._ids.next_id()
@@ -140,6 +148,7 @@ class OrderService:
             is_surprise=is_surprise,
             hide_sender_name=hide_sender_name,
             gift_message=gift_message.strip(),
+            expected_recipient_code=cleaned_pin,
             budget_max=Money(centavos=budget_max_centavos) if budget_max_centavos else None,
             status=OrderStatus.AWAITING_VENDOR,
             created_at=now,
