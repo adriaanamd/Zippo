@@ -11,8 +11,22 @@ export type Gift = {
   price: number;
   priceCentavos?: number;
   reason: string;
+  description?: string;
   prep: string;
   leadTimeMinutes?: number;
+  stockQty?: number;
+  tier?: string;
+  isFood?: boolean;
+  allergenInfo?: string;
+  occasionTags?: string[];
+  recipientTags?: string[];
+  styleTags?: string[];
+  isActive?: boolean;
   tone: string;
   imageUrl?: string;
+};
+
+export type CartItem = {
+  gift: Gift;
+  quantity: number;
 };

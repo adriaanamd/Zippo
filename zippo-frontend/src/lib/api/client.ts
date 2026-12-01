@@ -32,7 +32,25 @@ export type BackendProduct = {
   tier: string;
   is_food: boolean;
   allergen_info: string;
+  occasion_tags?: string[];
+  recipient_tags?: string[];
+  style_tags?: string[];
   image_url?: string | null;
+  is_active?: boolean;
+};
+
+export type BackendVendor = {
+  id: string;
+  shop_name: string;
+  description: string;
+  area: string;
+  address_line: string;
+  lat: number;
+  lng: number;
+  hourly_capacity: number;
+  is_local: boolean;
+  approval_status: string;
+  reliability_score: number;
 };
 
 export type RecommendedGiftDTO = {
@@ -292,8 +310,17 @@ export function mapBackendProduct(prod: BackendProduct): Gift {
     price: Math.round(prod.price_php),
     priceCentavos: prod.price_centavos,
     reason: prod.description || `Crafted locally by ${prod.shop_name || "ZIPPO vendor"}`,
+    description: prod.description || "",
     prep: `Ready in ${prod.lead_time_minutes} min`,
     leadTimeMinutes: prod.lead_time_minutes,
+    stockQty: prod.stock_qty,
+    tier: prod.tier,
+    isFood: prod.is_food,
+    allergenInfo: prod.allergen_info || "",
+    occasionTags: prod.occasion_tags ?? [],
+    recipientTags: prod.recipient_tags ?? [],
+    styleTags: prod.style_tags ?? [],
+    isActive: prod.is_active ?? true,
     tone: toneForCategory(category),
     imageUrl: prod.image_url ?? undefined,
   };
