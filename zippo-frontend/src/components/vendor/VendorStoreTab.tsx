@@ -14,6 +14,7 @@ import {
   settingsLayoutClass,
 } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
+import { DeliveryMap } from "@/components/ui/DeliveryMap";
 
 type VendorStoreTabProps = {
   vendor: VendorProfileDTO;
@@ -36,6 +37,8 @@ export function VendorStoreTab({
   const [description, setDescription] = useState(vendor.description);
   const [addressLine, setAddressLine] = useState(vendor.address_line);
   const [hourlyCapacity, setHourlyCapacity] = useState(vendor.hourly_capacity);
+  const [lat, setLat] = useState(vendor.lat);
+  const [lng, setLng] = useState(vendor.lng);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -48,6 +51,8 @@ export function VendorStoreTab({
           area,
           description,
           address_line: addressLine,
+          lat,
+          lng,
           hourly_capacity: hourlyCapacity,
         }),
       });
@@ -111,6 +116,38 @@ export function VendorStoreTab({
             Reliability score
             <input className={fieldInputClass} value={vendor.reliability_score.toFixed(2)} readOnly />
           </label>
+          <div className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+            <span>
+              Store pin location ({lat.toFixed(5)}, {lng.toFixed(5)})
+            </span>
+            <div className="mt-1.5">
+              <DeliveryMap
+                variant="picker"
+                center={[lat, lng]}
+                zoom={15}
+                pins={[
+                  {
+                    label: "S",
+                    title: shopName || "Your store",
+                    subtitle: "Drag pin or click map to adjust pickup spot",
+                    lat,
+                    lng,
+                    tone: "ochre",
+                    draggable: true,
+                    onDragEnd: (nextLat, nextLng) => {
+                      setLat(nextLat);
+                      setLng(nextLng);
+                    },
+                  },
+                ]}
+                onMapClick={(nextLat, nextLng) => {
+                  setLat(nextLat);
+                  setLng(nextLng);
+                }}
+                badge="Click map or drag S pin"
+              />
+            </div>
+          </div>
         </div>
         <button
           className={buttonClass({ className: "mt-[25px]" })}

@@ -24,6 +24,7 @@ import { VendorStoreTab } from "@/components/vendor/VendorStoreTab";
 import { VendorPayoutsTab } from "@/components/vendor/VendorPayoutsTab";
 import { VendorOnboardingTab } from "@/components/vendor/VendorOnboardingTab";
 import { VendorSettingsTab } from "@/components/vendor/VendorSettingsTab";
+import { VendorTrackingMap } from "@/components/vendor/VendorTrackingMap";
 
 export type VendorProfileDTO = {
   id: string;
@@ -77,9 +78,11 @@ export function VendorPortal() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadVendorData = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadVendorData = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const [profileRes, ordersRes, productsRes, docsRes, payoutsRes, meRes] = await Promise.all([
         apiFetch<VendorProfileDTO>("/v1/vendor/profile"),
@@ -96,20 +99,29 @@ export function VendorPortal() {
       setPayoutSummary(payoutsRes);
       setMe(meRes);
     } catch (err) {
-      setError(
-        err instanceof ApiClientError && (err.status === 401 || err.status === 403)
-          ? "Sign in with a Vendor account to manage your shop, products, and orders."
-          : err instanceof ApiClientError
-            ? err.message
-            : "Unable to load vendor workspace.",
-      );
+      if (!silent) {
+        setError(
+          err instanceof ApiClientError && (err.status === 401 || err.status === 403)
+            ? "Sign in with a Vendor account to manage your shop, products, and orders."
+            : err instanceof ApiClientError
+              ? err.message
+              : "Unable to load vendor workspace.",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadVendorData();
+  }, [loadVendorData]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void loadVendorData(true);
+    }, 6000);
+    return () => window.clearInterval(id);
   }, [loadVendorData]);
 
   const handleTransitionOrder = async (orderId: string, status: string, reason = "") => {
@@ -200,10 +212,11 @@ export function VendorPortal() {
             <VendorOrderInbox orders={orders} onTransition={handleTransitionOrder} />
             <PayoutSnapshot summary={payoutSummary} />
           </div>
+          <VendorTrackingMap vendor={vendor} orders={orders} />
         </>
       )}
       {tab === "Orders" && (
-        <VendorOrdersTab orders={orders} onTransition={handleTransitionOrder} />
+        <VendorOrdersTab vendor={vendor} orders={orders} onTransition={handleTransitionOrder} />
       )}
       {tab === "Products" && (
         <VendorProductsTab products={products} onRefresh={loadVendorData} />

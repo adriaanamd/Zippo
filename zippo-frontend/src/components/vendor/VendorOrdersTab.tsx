@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { BackendOrder } from "@/lib/api/client";
+import type { VendorProfileDTO } from "@/components/vendor/VendorPortal";
 import { peso } from "@/lib/format/currency";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
@@ -20,6 +21,7 @@ import {
   workspaceToolbarClass,
 } from "@/lib/styles/primitives";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { VendorTrackingMap } from "@/components/vendor/VendorTrackingMap";
 
 const ORDER_FILTERS = ["All", "New", "Preparing", "Ready", "Completed"] as const;
 const VENDOR_COLS = "min-w-[660px] grid-cols-[1.5fr_1fr_0.6fr_0.8fr_0.7fr]";
@@ -51,11 +53,12 @@ function nextTargetStatus(current: string): { status: string; label: string } | 
 }
 
 type VendorOrdersTabProps = {
+  vendor: VendorProfileDTO;
   orders: BackendOrder[];
   onTransition: (orderId: string, status: string, reason?: string) => Promise<void>;
 };
 
-export function VendorOrdersTab({ orders, onTransition }: VendorOrdersTabProps) {
+export function VendorOrdersTab({ vendor, orders, onTransition }: VendorOrdersTabProps) {
   const { showNotice } = useNotice();
   const [filter, setFilter] = useState<string>("All");
   const [query, setQuery] = useState("");
@@ -155,6 +158,11 @@ export function VendorOrdersTab({ orders, onTransition }: VendorOrdersTabProps) 
           )}
         </div>
       </section>
+      <VendorTrackingMap
+        vendor={vendor}
+        orders={orders}
+        focusedOrderId={selectedOrder?.id ?? null}
+      />
       {selectedOrder && (
         <div className={drawerClass}>
           <div className="relative z-[1]">
@@ -164,6 +172,19 @@ export function VendorOrdersTab({ orders, onTransition }: VendorOrdersTabProps) 
               {selectedOrder.product_name || "Gift order"} · For {selectedOrder.recipient_name} ·{" "}
               Current status: {selectedOrder.status.replaceAll("_", " ")}
             </p>
+            {selectedOrder.recipient_address && (
+              <p className="mt-1 text-[10px] text-muted">
+                Drop-off: {selectedOrder.recipient_address}
+              </p>
+            )}
+            {selectedOrder.assigned_rider_name && (
+              <p className="mt-1 text-[10px] text-forest">
+                Rider: {selectedOrder.assigned_rider_name}
+                {selectedOrder.rider_lat != null && selectedOrder.rider_lng != null
+                  ? ` (${selectedOrder.rider_lat.toFixed(4)}, ${selectedOrder.rider_lng.toFixed(4)})`
+                  : " (GPS pending)"}
+              </p>
+            )}
           </div>
           <div className={drawerActionsClass}>
             <button
