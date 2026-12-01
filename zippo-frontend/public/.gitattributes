@@ -1,2 +1,4 @@
-# AgentPlat packages this default favicon directly from source without LFS hydration.
+# Package public static PNGs directly from source without Git LFS hydration (e.g. Vercel).
 favicon.png -filter -diff -merge -text
+gift-editorial.png -filter -diff -merge -text
+zippo-startup.png -filter -diff -merge -text
