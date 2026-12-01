@@ -66,6 +66,8 @@ class Order:
     recipient_name: str
     recipient_address: str
     recipient_point: GeoPoint
+    prepay_address: str = ""
+    prepay_point: GeoPoint | None = None
     delivery_notes: str = ""
     is_surprise: bool = False
     hide_sender_name: bool = False

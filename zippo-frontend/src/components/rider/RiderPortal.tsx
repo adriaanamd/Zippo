@@ -32,6 +32,10 @@ export type RiderOrderSummaryFields = {
   recipient_address: string;
   recipient_lat: number | null;
   recipient_lng: number | null;
+  prepay_address?: string;
+  prepay_lat?: number | null;
+  prepay_lng?: number | null;
+  prepay_collected?: boolean;
   window_start: string | null;
   window_end: string | null;
   delivery_fee_centavos: number;

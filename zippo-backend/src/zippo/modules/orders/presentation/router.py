@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zippo.modules.cash.infrastructure.models import CodCollectionORM
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
@@ -61,6 +62,19 @@ from zippo.shared.infrastructure.uploads import (
 router = APIRouter(prefix="/v1", tags=["orders"])
 
 
+class _SqlAlchemyPrepayLookup:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def has_collected_cash(self, order_id: UUID) -> bool:
+        row = (
+            await self._session.execute(
+                select(CodCollectionORM.id).where(CodCollectionORM.order_id == order_id)
+            )
+        ).scalar_one_or_none()
+        return row is not None
+
+
 def get_order_service(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
@@ -85,6 +99,7 @@ def get_order_service(
         assignments=SqlAlchemyDeliveryAssignmentRepository(session),
         cod_risk=risk_checker,
         strike_recorder=strike_recorder,
+        prepay_lookup=_SqlAlchemyPrepayLookup(session),
         clock=SystemClock(),
         ids=Uuid7Generator(),
         events=get_event_bus(request),
@@ -104,6 +119,9 @@ class CreateOrderRequest(BaseModel):
     recipient_address: str
     recipient_lat: float
     recipient_lng: float
+    prepay_address: str = ""
+    prepay_lat: float | None = None
+    prepay_lng: float | None = None
     delivery_notes: str = ""
     is_surprise: bool = False
     hide_sender_name: bool = False
@@ -143,6 +161,9 @@ class OrderResponse(BaseModel):
     recipient_address: str = ""
     recipient_lat: float | None = None
     recipient_lng: float | None = None
+    prepay_address: str = ""
+    prepay_lat: float | None = None
+    prepay_lng: float | None = None
     gift_message: str = ""
     hide_sender_name: bool = False
     delivery_notes: str = ""
@@ -212,6 +233,9 @@ def _to_order_resp(
         recipient_address=order.recipient_address,
         recipient_lat=order.recipient_point.lat,
         recipient_lng=order.recipient_point.lng,
+        prepay_address=order.prepay_address,
+        prepay_lat=order.prepay_point.lat if order.prepay_point else None,
+        prepay_lng=order.prepay_point.lng if order.prepay_point else None,
         gift_message=order.gift_message,
         hide_sender_name=order.hide_sender_name,
         delivery_notes=order.delivery_notes,
@@ -369,6 +393,9 @@ async def create_cod_order(
         recipient_address=payload.recipient_address,
         recipient_lat=payload.recipient_lat,
         recipient_lng=payload.recipient_lng,
+        prepay_address=payload.prepay_address,
+        prepay_lat=payload.prepay_lat,
+        prepay_lng=payload.prepay_lng,
         delivery_notes=payload.delivery_notes,
         is_surprise=payload.is_surprise,
         hide_sender_name=payload.hide_sender_name,

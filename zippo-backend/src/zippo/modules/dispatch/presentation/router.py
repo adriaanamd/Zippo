@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zippo.modules.cash.infrastructure.models import RiderCashBalanceORM
+from zippo.modules.cash.infrastructure.models import CodCollectionORM, RiderCashBalanceORM
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.dispatch.application.use_cases import DispatchService
 from zippo.modules.dispatch.domain.models import AssignmentStatus
@@ -313,6 +313,22 @@ async def get_rider_dashboard(
         if product_ids
         else {}
     )
+    collected_order_ids = (
+        {
+            cid
+            for cid in (
+                await session.execute(
+                    select(CodCollectionORM.order_id).where(
+                        CodCollectionORM.order_id.in_(order_ids)
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        }
+        if order_ids
+        else set()
+    )
 
     now_utc = datetime.now(UTC)
 
@@ -347,6 +363,10 @@ async def get_rider_dashboard(
             "recipient_address": o.recipient_address if o else "",
             "recipient_lat": o.recipient_lat if o else None,
             "recipient_lng": o.recipient_lng if o else None,
+            "prepay_address": o.prepay_address if o else "",
+            "prepay_lat": o.prepay_lat if o else None,
+            "prepay_lng": o.prepay_lng if o else None,
+            "prepay_collected": oid in collected_order_ids,
             "window_start": o.window_start.isoformat() if o else None,
             "window_end": o.window_end.isoformat() if o else None,
             "delivery_fee_centavos": o.delivery_fee_centavos if o else 0,

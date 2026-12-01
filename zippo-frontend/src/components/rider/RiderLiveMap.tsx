@@ -69,16 +69,34 @@ export function RiderLiveMap({ dashboard, onRefresh }: RiderLiveMapProps) {
 
   const handleAdvanceStep = () => {
     if (!focusJob) return;
+    const isPrepayPending =
+      activeAssignment?.payer_mode === "buyer_prepay" &&
+      !activeAssignment.prepay_collected &&
+      activeAssignment.order_status === "rider_assigned" &&
+      focusJob.prepay_lat != null &&
+      focusJob.prepay_lng != null;
     const isPickedUp = activeAssignment?.order_status === "picked_up";
-    const targetLat = isPickedUp ? focusJob.recipient_lat : focusJob.vendor_lat;
-    const targetLng = isPickedUp ? focusJob.recipient_lng : focusJob.vendor_lng;
+    const targetLat = isPrepayPending
+      ? focusJob.prepay_lat
+      : isPickedUp
+        ? focusJob.recipient_lat
+        : focusJob.vendor_lat;
+    const targetLng = isPrepayPending
+      ? focusJob.prepay_lng
+      : isPickedUp
+        ? focusJob.recipient_lng
+        : focusJob.vendor_lng;
     if (targetLat == null || targetLng == null) return;
     const nextLat = riderPos.lat + (targetLat - riderPos.lat) * 0.45;
     const nextLng = riderPos.lng + (targetLng - riderPos.lng) * 0.45;
     void postLocation(
       nextLat,
       nextLng,
-      isPickedUp ? "Moved closer to drop-off." : "Moved closer to vendor pickup.",
+      isPrepayPending
+        ? "Moved closer to buyer pre-pay cash stop."
+        : isPickedUp
+          ? "Moved closer to drop-off."
+          : "Moved closer to vendor pickup.",
     );
   };
 
@@ -103,6 +121,21 @@ export function RiderLiveMap({ dashboard, onRefresh }: RiderLiveMapProps) {
   const routes: GeoMapRoute[] = [];
 
   if (focusJob) {
+    const needsPrepayStop =
+      focusJob.payer_mode === "buyer_prepay" &&
+      !focusJob.prepay_collected &&
+      focusJob.prepay_lat != null &&
+      focusJob.prepay_lng != null;
+    if (needsPrepayStop) {
+      pins.push({
+        label: "P",
+        title: "Pre-pay cash pickup",
+        subtitle: focusJob.prepay_address || "Collect COD from buyer first",
+        lat: focusJob.prepay_lat!,
+        lng: focusJob.prepay_lng!,
+        tone: "ink",
+      });
+    }
     if (focusJob.vendor_lat != null && focusJob.vendor_lng != null) {
       pins.push({
         label: "V",
@@ -136,6 +169,31 @@ export function RiderLiveMap({ dashboard, onRefresh }: RiderLiveMapProps) {
         ],
         tone: "forest",
         label: "En route to recipient",
+      });
+    } else if (needsPrepayStop && hasVendor && hasDropoff) {
+      routes.push({
+        points: [
+          [riderPos.lat, riderPos.lng],
+          [focusJob.prepay_lat!, focusJob.prepay_lng!],
+        ],
+        tone: "forest",
+        label: "To buyer pre-pay cash stop",
+      });
+      routes.push({
+        points: [
+          [focusJob.prepay_lat!, focusJob.prepay_lng!],
+          [focusJob.vendor_lat!, focusJob.vendor_lng!],
+        ],
+        tone: "ochre",
+        label: "Pre-pay stop to vendor",
+      });
+      routes.push({
+        points: [
+          [focusJob.vendor_lat!, focusJob.vendor_lng!],
+          [focusJob.recipient_lat!, focusJob.recipient_lng!],
+        ],
+        tone: "burgundy",
+        label: "Pickup to drop-off",
       });
     } else if (hasVendor && hasDropoff) {
       routes.push({
@@ -234,7 +292,14 @@ export function RiderLiveMap({ dashboard, onRefresh }: RiderLiveMapProps) {
               disabled={updatingLoc || !dashboard.online}
               onClick={handleAdvanceStep}
             >
-              Move toward {activeAssignment?.order_status === "picked_up" ? "drop-off" : "pickup"}
+              Move toward{" "}
+              {activeAssignment?.payer_mode === "buyer_prepay" &&
+              !activeAssignment.prepay_collected &&
+              activeAssignment.order_status === "rider_assigned"
+                ? "pre-pay stop"
+                : activeAssignment?.order_status === "picked_up"
+                  ? "drop-off"
+                  : "pickup"}
             </button>
           )}
         </div>

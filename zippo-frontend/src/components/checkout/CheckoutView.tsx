@@ -53,6 +53,11 @@ export function CheckoutView() {
     lat: 14.84,
     lng: 120.287,
   });
+  const [prepayAddress, setPrepayAddress] = useState("Olongapo City Center");
+  const [prepayCoords, setPrepayCoords] = useState<{ lat: number; lng: number }>({
+    lat: 14.832,
+    lng: 120.281,
+  });
   const [deliveryNotes, setDeliveryNotes] = useState("");
   const [giftMessage, setGiftMessage] = useState(() => giftNote);
   const [isSurprise, setIsSurprise] = useState(false);
@@ -94,7 +99,9 @@ export function CheckoutView() {
             prep_minutes: cart?.leadTimeMinutes ?? 30,
             window_start: activeRequest.windowStartIso,
             window_end: activeRequest.windowEndIso,
-            ...(payer === "prepay" ? { prepay_lat: 14.832, prepay_lng: 120.281 } : {}),
+            ...(payer === "prepay"
+              ? { prepay_lat: prepayCoords.lat, prepay_lng: prepayCoords.lng }
+              : {}),
           }),
         });
         if (active) setQuote(q);
@@ -117,6 +124,8 @@ export function CheckoutView() {
     dropoffCoords.lat,
     dropoffCoords.lng,
     payer,
+    prepayCoords.lat,
+    prepayCoords.lng,
   ]);
 
   if (submitted && lastOrder && (orderedGift ?? cart)) {
@@ -167,6 +176,13 @@ export function CheckoutView() {
           recipient_address: recipientAddress.trim(),
           recipient_lat: dropoffCoords.lat,
           recipient_lng: dropoffCoords.lng,
+          ...(payer === "prepay"
+            ? {
+                prepay_address: prepayAddress.trim(),
+                prepay_lat: prepayCoords.lat,
+                prepay_lng: prepayCoords.lng,
+              }
+            : {}),
           delivery_notes: deliveryNotes.trim(),
           is_surprise: isSurprise,
           hide_sender_name: hideSenderName,
@@ -248,6 +264,23 @@ export function CheckoutView() {
               Recipient has already agreed to pay cash upon receipt.
             </label>
           )}
+          {payer === "prepay" && (
+            <div className="mt-3 rounded-[10px] border border-line bg-warm p-3">
+              <label className={fieldLabelClass}>
+                Your cash-pickup address (pre-pay stop)
+                <input
+                  className={fieldInputClass}
+                  value={prepayAddress}
+                  onChange={(e) => setPrepayAddress(e.target.value)}
+                  placeholder="Where the rider should collect cash before vendor pickup"
+                />
+              </label>
+              <span className="mt-2 block text-[9px] text-muted">
+                Drag the P pin on the map below or leave at ({prepayCoords.lat.toFixed(4)},{" "}
+                {prepayCoords.lng.toFixed(4)}).
+              </span>
+            </div>
+          )}
           {quote && (
             <p className="mt-3 text-[10px] text-forest">
               M3 delivery quote: {quote.reason} ({quote.feasible_rider_count} riders eligible)
@@ -299,6 +332,20 @@ export function CheckoutView() {
                             lat: cart.vendorLat,
                             lng: cart.vendorLng,
                             tone: "ochre",
+                          },
+                        ] satisfies GeoMapPin[])
+                      : []),
+                    ...(payer === "prepay"
+                      ? ([
+                          {
+                            label: "P",
+                            title: "Buyer pre-pay cash pickup",
+                            subtitle: prepayAddress.trim() || "Drag pin to your cash pickup spot",
+                            lat: prepayCoords.lat,
+                            lng: prepayCoords.lng,
+                            tone: "ink",
+                            draggable: true,
+                            onDragEnd: (lat, lng) => setPrepayCoords({ lat, lng }),
                           },
                         ] satisfies GeoMapPin[])
                       : []),

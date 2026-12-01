@@ -23,12 +23,13 @@ from zippo.modules.cash.domain.ports import (
     VendorPayoutRepository,
 )
 from zippo.modules.dispatch.domain.ports import DeliveryAssignmentRepository, RiderRepository
+from zippo.modules.orders.domain.models import OrderEvent, PayerMode
 from zippo.modules.orders.domain.ports import OrderRepository
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.shared.application.events import DomainEvent
 from zippo.shared.application.ports import Clock, EventPublisher, IdGenerator
 from zippo.shared.domain.exceptions import ConflictError, ForbiddenError, NotFoundError
-from zippo.shared.domain.value_objects import Money
+from zippo.shared.domain.value_objects import Money, uuid7
 
 
 class CashService:
@@ -100,12 +101,19 @@ class CashService:
         order = await self._orders.get_by_id(order_id)
         if order is None:
             raise NotFoundError("Order not found")
-        if order.status != OrderStatus.DELIVERED:
+        is_prepay_stop = (
+            order.payer_mode == PayerMode.BUYER_PREPAY
+            and order.status == OrderStatus.RIDER_ASSIGNED
+        )
+        if order.status != OrderStatus.DELIVERED and not is_prepay_stop:
             raise ConflictError("Order must be delivered before collecting COD cash")
 
         now = self._clock.now()
         # FR-PAY-03: If promised window is missed beyond threshold, waive delivery fee
-        fee_waived = now > (order.window.end + timedelta(minutes=self._late_grace_minutes))
+        fee_waived = (
+            not is_prepay_stop
+            and now > (order.window.end + timedelta(minutes=self._late_grace_minutes))
+        )
         collect_amount = (
             order.total - order.delivery_fee if fee_waived else order.total
         )
@@ -142,14 +150,26 @@ class CashService:
         bal.record_collection(collect_amount, now)
         await self._balances.save(bal)
 
-        ev = order.transition(
-            OrderStatus.CASH_COLLECTED,
-            actor_id=rider_user_id,
-            now=now,
-            reason="COD cash collected",
-        )
-        await self._orders.save(order)
-        await self._orders.append_event(ev)
+        if is_prepay_stop:
+            ev = OrderEvent(
+                id=uuid7(),
+                order_id=order.id,
+                from_status=order.status,
+                to_status=order.status,
+                actor_id=rider_user_id,
+                reason="Pre-pickup COD cash collected from buyer",
+                created_at=now,
+            )
+            await self._orders.append_event(ev)
+        else:
+            ev = order.transition(
+                OrderStatus.CASH_COLLECTED,
+                actor_id=rider_user_id,
+                now=now,
+                reason="COD cash collected",
+            )
+            await self._orders.save(order)
+            await self._orders.append_event(ev)
 
         if bal.exceeds_carry_cap:
             await self._events.publish(

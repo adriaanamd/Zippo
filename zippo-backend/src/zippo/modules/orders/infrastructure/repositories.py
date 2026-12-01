@@ -82,6 +82,9 @@ class SqlAlchemyOrderRepository:
                     recipient_address=order.recipient_address,
                     recipient_lat=order.recipient_point.lat,
                     recipient_lng=order.recipient_point.lng,
+                    prepay_address=order.prepay_address,
+                    prepay_lat=order.prepay_point.lat if order.prepay_point else None,
+                    prepay_lng=order.prepay_point.lng if order.prepay_point else None,
                     delivery_notes=order.delivery_notes,
                     is_surprise=order.is_surprise,
                     hide_sender_name=order.hide_sender_name,
@@ -128,6 +131,12 @@ class SqlAlchemyOrderRepository:
             recipient_name=row.recipient_name,
             recipient_address=row.recipient_address,
             recipient_point=GeoPoint(lat=row.recipient_lat, lng=row.recipient_lng),
+            prepay_address=row.prepay_address,
+            prepay_point=(
+                GeoPoint(lat=row.prepay_lat, lng=row.prepay_lng)
+                if row.prepay_lat is not None and row.prepay_lng is not None
+                else None
+            ),
             delivery_notes=row.delivery_notes,
             is_surprise=row.is_surprise,
             hide_sender_name=row.hide_sender_name,

@@ -51,6 +51,10 @@ export function ActiveRiderJobCard({
   const collectibleCentavos = assignment.collectible_centavos ?? assignment.total_centavos;
   const totalPhp = Math.round(collectibleCentavos / 100);
   const feeWaived = Boolean(assignment.fee_waived_estimate);
+  const needsPrepayCash =
+    assignment.payer_mode === "buyer_prepay" &&
+    !assignment.prepay_collected &&
+    assignment.order_status === "rider_assigned";
 
   const handlePhotoSelect = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -85,7 +89,13 @@ export function ActiveRiderJobCard({
     }
     setBusy(true);
     try {
-      if (assignment.order_status === "rider_assigned") {
+      if (needsPrepayCash) {
+        const res = await apiFetch<{ collected_centavos: number }>(
+          `/v1/rider/jobs/${assignment.order_id}/collect-cash`,
+          { method: "POST" },
+        );
+        showNotice(`Collected ${peso(Math.round(res.collected_centavos / 100))} pre-pay cash.`);
+      } else if (assignment.order_status === "rider_assigned") {
         await apiFetch(`/v1/rider/jobs/${assignment.order_id}/pickup`, { method: "POST" });
         showNotice("Pickup confirmed. Live tracking is now active.");
       } else if (assignment.order_status === "picked_up") {
@@ -149,8 +159,9 @@ export function ActiveRiderJobCard({
     }
   };
 
-  const actionLabel =
-    assignment.order_status === "rider_assigned"
+  const actionLabel = needsPrepayCash
+    ? `Collect ${peso(totalPhp)} pre-pay cash`
+    : assignment.order_status === "rider_assigned"
       ? "Confirm pickup"
       : assignment.order_status === "picked_up"
         ? "Mark delivered"
@@ -174,6 +185,13 @@ export function ActiveRiderJobCard({
       <p className="text-[11px] text-muted">
         {assignment.vendor_name} → {assignment.recipient_name} ({assignment.recipient_address})
       </p>
+      {needsPrepayCash && (
+        <div className="mt-2.5 rounded-[9px] border border-[#eed8af] bg-[#fff9ee] px-3 py-2 text-[10px] text-[#754a04]">
+          <strong>Pre-pay cash stop first:</strong> Collect {peso(totalPhp)} from the buyer
+          {assignment.prepay_address ? ` at ${assignment.prepay_address}` : ""} before going to{" "}
+          {assignment.vendor_name}.
+        </div>
+      )}
       <div className="my-[25px] grid grid-cols-5">
         {RIDER_JOB_STAGES.map((label, i) => {
           const done = i <= stage;

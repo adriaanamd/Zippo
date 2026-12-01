@@ -14,7 +14,12 @@ from zippo.modules.orders.domain.ports import DeliveryProofRepository, OrderRepo
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.shared.application.events import DomainEvent
 from zippo.shared.application.ports import Clock, EventPublisher, IdGenerator
-from zippo.shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
+from zippo.shared.domain.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
 from zippo.shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
 
 
@@ -30,6 +35,12 @@ class BuyerStrikeRecorder(Protocol):
     async def record_buyer_strike(
         self, *, buyer_id: UUID, order_id: UUID, reason: str
     ) -> object: ...
+
+
+class PrepayCashLookup(Protocol):
+    """Outbound port checking whether pre-pickup cash was already collected for an order."""
+
+    async def has_collected_cash(self, order_id: UUID) -> bool: ...
 
 
 class DefaultCodRiskChecker:
@@ -63,6 +74,7 @@ class OrderService:
         ids: IdGenerator,
         events: EventPublisher,
         strike_recorder: BuyerStrikeRecorder | None = None,
+        prepay_lookup: PrepayCashLookup | None = None,
         service_fee_centavos: int = 1500,
         prepay_fee_centavos: int = 3500,
     ) -> None:
@@ -75,6 +87,7 @@ class OrderService:
         self._assignments = assignments
         self._cod_risk = cod_risk
         self._strike_recorder = strike_recorder
+        self._prepay_lookup = prepay_lookup
         self._clock = clock
         self._ids = ids
         self._events = events
@@ -96,6 +109,9 @@ class OrderService:
         recipient_address: str,
         recipient_lat: float,
         recipient_lng: float,
+        prepay_address: str = "",
+        prepay_lat: float | None = None,
+        prepay_lng: float | None = None,
         delivery_notes: str = "",
         is_surprise: bool = False,
         hide_sender_name: bool = False,
@@ -133,6 +149,11 @@ class OrderService:
         else:
             cleaned_pin = None
 
+        prepay_point = (
+            GeoPoint(lat=prepay_lat, lng=prepay_lng)
+            if prepay_lat is not None and prepay_lng is not None
+            else None
+        )
         prepay_fee = self._prepay_fee if payer_mode == PayerMode.BUYER_PREPAY else Money.zero()
         order_id = self._ids.next_id()
         now = self._clock.now()
@@ -154,6 +175,8 @@ class OrderService:
             recipient_name=recipient_name.strip(),
             recipient_address=recipient_address.strip(),
             recipient_point=GeoPoint(lat=recipient_lat, lng=recipient_lng),
+            prepay_address=prepay_address.strip(),
+            prepay_point=prepay_point,
             delivery_notes=delivery_notes.strip(),
             is_surprise=is_surprise,
             hide_sender_name=hide_sender_name,
@@ -240,6 +263,14 @@ class OrderService:
 
     async def rider_pickup(self, *, rider_user_id: UUID, order_id: UUID) -> Order:
         rider, order = await self._require_assigned_rider_and_order(rider_user_id, order_id)
+        if (
+            order.payer_mode == PayerMode.BUYER_PREPAY
+            and self._prepay_lookup is not None
+            and not await self._prepay_lookup.has_collected_cash(order.id)
+        ):
+            raise ConflictError(
+                "Collect pre-pay COD cash from the buyer before picking up from the vendor"
+            )
         event = order.transition(
             OrderStatus.PICKED_UP,
             actor_id=rider.user_id,
@@ -282,6 +313,19 @@ class OrderService:
         await self._proofs.save(proof)
         await self._orders.save(order)
         await self._orders.append_event(event)
+        if (
+            order.payer_mode == PayerMode.BUYER_PREPAY
+            and self._prepay_lookup is not None
+            and await self._prepay_lookup.has_collected_cash(order.id)
+        ):
+            cash_ev = order.transition(
+                OrderStatus.CASH_COLLECTED,
+                actor_id=rider.user_id,
+                now=now,
+                reason="Pre-paid COD order delivered",
+            )
+            await self._orders.save(order)
+            await self._orders.append_event(cash_ev)
         assignment = await self._assignments.get_active_for_order(order.id)
         if assignment is not None:
             assignment.complete(now)
