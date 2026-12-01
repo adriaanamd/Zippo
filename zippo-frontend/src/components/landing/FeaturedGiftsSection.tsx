@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import type { Gift } from "@/types/gift";
 import { apiFetch, mapBackendProduct, type BackendProduct } from "@/lib/api/client";
 import { eyebrowClass, sectionHeadingClass } from "@/lib/styles/primitives";
 import { GiftCard } from "@/components/ui/GiftCard";
 
 export function FeaturedGiftsSection() {
-  const router = useRouter();
   const [gifts, setGifts] = useState<Gift[]>([]);
 
   useEffect(() => {
@@ -28,7 +26,7 @@ export function FeaturedGiftsSection() {
       </div>
       <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">
         {gifts.map((gift) => (
-          <GiftCard key={gift.id} gift={gift} onAdd={() => router.push("/app/recommendations")} />
+          <GiftCard key={gift.id} gift={gift} />
         ))}
       </div>
     </section>

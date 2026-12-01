@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import type { Gift, GiftCategory } from "@/types/gift";
 import { GIFT_CATEGORIES } from "@/lib/constants/zippo";
 import { ApiClientError, apiFetch, mapBackendProduct, type BackendProduct } from "@/lib/api/client";
-import { useCart } from "@/providers/CartProvider";
 import { useGiftSession } from "@/providers/GiftSessionProvider";
 import { buttonClass, eyebrowClass, sectionHeadingClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
@@ -13,7 +12,6 @@ import { GiftCard } from "@/components/ui/GiftCard";
 
 export function RecommendationsView() {
   const router = useRouter();
-  const { addToCart } = useCart();
   const { activeRequest, topPicks, submitGiftRequest } = useGiftSession();
   const [category, setCategory] = useState<GiftCategory>("All");
   const [catalog, setCatalog] = useState<Gift[]>([]);
@@ -117,7 +115,7 @@ export function RecommendationsView() {
         </div>
         <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">
           {curatedTop3.map((gift, i) => (
-            <GiftCard gift={gift} key={gift.id} rank={i + 1} onAdd={addToCart} />
+            <GiftCard gift={gift} key={gift.id} rank={i + 1} />
           ))}
         </div>
       </section>
@@ -143,7 +141,7 @@ export function RecommendationsView() {
         </div>
         <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">
           {filtered.map((gift) => (
-            <GiftCard gift={gift} key={gift.id} onAdd={addToCart} />
+            <GiftCard gift={gift} key={gift.id} />
           ))}
         </div>
       </section>
