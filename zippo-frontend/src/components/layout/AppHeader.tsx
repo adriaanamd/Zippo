@@ -17,7 +17,7 @@ const BUYER_NAV_CLASS = "border-0 bg-transparent text-[12px] font-semibold text-
 export function AppHeader({ role }: { role: Role }) {
   const router = useRouter();
   const { user } = useAuth();
-  const { cart } = useCart();
+  const { quantity } = useCart();
   const initials = user?.full_name
     ? user.full_name
         .split(/\s+/)
@@ -59,7 +59,7 @@ export function AppHeader({ role }: { role: Role }) {
           >
             Cart{" "}
             <b className="ml-[5px] rounded-full bg-white px-1.5 py-[2px] text-burgundy">
-              {cart ? 1 : 0}
+              {quantity}
             </b>
           </button>
         )}
