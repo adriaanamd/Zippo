@@ -25,7 +25,9 @@ export function GiftDetailGallery({ gift }: GiftDetailGalleryProps) {
 
   return (
     <div className="overflow-hidden rounded-[18px] border border-line bg-white shadow-[0_6px_24px_rgba(50,20,20,0.05)]">
-      <div className={`relative grid h-[400px] place-items-center overflow-hidden max-mobile:h-[290px] ${toneClass}`}>
+      <div
+        className={`relative grid h-[400px] place-items-center overflow-hidden max-mobile:h-[290px] ${toneClass}`}
+      >
         {gift.imageUrl ? (
           <>
             <img

@@ -10,7 +10,10 @@ export function readStoredCartItem(): CartItem | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<CartItem> & Partial<Gift>;
     if (parsed && typeof parsed === "object" && parsed.gift && typeof parsed.gift.id === "string") {
-      const qty = typeof parsed.quantity === "number" && parsed.quantity > 0 ? Math.floor(parsed.quantity) : 1;
+      const qty =
+        typeof parsed.quantity === "number" && parsed.quantity > 0
+          ? Math.floor(parsed.quantity)
+          : 1;
       return { gift: parsed.gift, quantity: qty };
     }
     // Backward compatibility with legacy raw Gift entries

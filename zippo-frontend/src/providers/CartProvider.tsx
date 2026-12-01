@@ -10,9 +10,7 @@ import {
 } from "@/lib/storage/cartStorage";
 import { useNotice } from "@/providers/NoticeProvider";
 
-export type AddToCartResult =
-  | { status: "added" }
-  | { status: "conflict"; existing: Gift };
+export type AddToCartResult = { status: "added" } | { status: "conflict"; existing: Gift };
 
 type AddToCartOptions = {
   replace?: boolean;

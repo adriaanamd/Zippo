@@ -129,9 +129,7 @@ export function RecommendationsView() {
       return [...matched].sort((a, b) => b.price - a.price);
     }
     if (sortMode === "prep-asc") {
-      return [...matched].sort(
-        (a, b) => (a.leadTimeMinutes ?? 999) - (b.leadTimeMinutes ?? 999),
-      );
+      return [...matched].sort((a, b) => (a.leadTimeMinutes ?? 999) - (b.leadTimeMinutes ?? 999));
     }
     return matched;
   }, [catalog, category, savedGifts, searchQuery, sortMode, vendorFilter]);
@@ -186,9 +184,7 @@ export function RecommendationsView() {
             <span className={eyebrowClass()}>Recommended for your moment</span>
             <h2 className="m-0 font-serif text-[38px] font-normal">Your best matches</h2>
           </div>
-          <p className="m-0 text-[12px] text-muted">
-            Ranked across diverse local Olongapo shops
-          </p>
+          <p className="m-0 text-[12px] text-muted">Ranked across diverse local Olongapo shops</p>
         </div>
         <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">
           {curatedTop3.map((gift, i) => (
@@ -239,7 +235,9 @@ export function RecommendationsView() {
           ))}
           <button
             className={`rounded-full border px-[15px] py-[9px] text-[10px] font-bold ${
-              category === "Saved" ? "border-burgundy bg-rose text-burgundy" : "border-line bg-white"
+              category === "Saved"
+                ? "border-burgundy bg-rose text-burgundy"
+                : "border-line bg-white"
             }`}
             onClick={() => setCategory("Saved")}
           >

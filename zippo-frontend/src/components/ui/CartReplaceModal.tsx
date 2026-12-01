@@ -32,7 +32,10 @@ export function CartReplaceModal({
         <span className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-burgundy">
           One-shop cart
         </span>
-        <h2 id="replace-cart-title" className="mt-1.5 font-serif text-[28px] font-normal leading-tight">
+        <h2
+          id="replace-cart-title"
+          className="mt-1.5 font-serif text-[28px] font-normal leading-tight"
+        >
           Start a new cart with this gift?
         </h2>
         <p className="mt-2.5 text-[12px] leading-[1.6] text-muted">
@@ -44,11 +47,19 @@ export function CartReplaceModal({
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-end gap-2.5">
           {onViewCart && (
-            <button type="button" className={`${plainLinkClass} mr-auto text-[11px]`} onClick={onViewCart}>
+            <button
+              type="button"
+              className={`${plainLinkClass} mr-auto text-[11px]`}
+              onClick={onViewCart}
+            >
               View current cart
             </button>
           )}
-          <button type="button" className={buttonClass({ variant: "secondary", size: "small" })} onClick={onCancel}>
+          <button
+            type="button"
+            className={buttonClass({ variant: "secondary", size: "small" })}
+            onClick={onCancel}
+          >
             Keep current
           </button>
           <button type="button" className={buttonClass({ size: "small" })} onClick={onConfirm}>

@@ -6,12 +6,7 @@ type QuantityStepperProps = {
 };
 
 /** Compact quantity stepper bounded by available stock. */
-export function QuantityStepper({
-  value,
-  max,
-  disabled = false,
-  onChange,
-}: QuantityStepperProps) {
+export function QuantityStepper({ value, max, disabled = false, onChange }: QuantityStepperProps) {
   const canDecrement = !disabled && value > 1;
   const canIncrement = !disabled && (typeof max !== "number" || max <= 0 || value < max);
 
@@ -36,7 +31,9 @@ export function QuantityStepper({
         type="button"
         aria-label="Increase quantity"
         disabled={!canIncrement}
-        onClick={() => onChange(typeof max === "number" && max > 0 ? Math.min(max, value + 1) : value + 1)}
+        onClick={() =>
+          onChange(typeof max === "number" && max > 0 ? Math.min(max, value + 1) : value + 1)
+        }
         className="grid h-9 w-9 place-items-center border-0 bg-transparent text-[15px] font-bold text-ink disabled:cursor-not-allowed disabled:opacity-35"
       >
         +

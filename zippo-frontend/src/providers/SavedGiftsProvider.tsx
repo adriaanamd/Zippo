@@ -36,9 +36,7 @@ export function SavedGiftsProvider({ children }: { children: React.ReactNode }) 
       setSavedGifts(next);
       writeSavedGifts(next);
       showNotice(
-        exists
-          ? `Removed ${gift.name} from saved gifts.`
-          : `Saved ${gift.name} for later.`,
+        exists ? `Removed ${gift.name} from saved gifts.` : `Saved ${gift.name} for later.`,
       );
     },
     [savedGifts, showNotice],

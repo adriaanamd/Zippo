@@ -31,7 +31,9 @@ export function GiftCard({ gift, rank, href }: GiftCardProps) {
           type="button"
           onClick={() => toggleSave(gift)}
           aria-pressed={saved}
-          aria-label={saved ? `Remove ${gift.name} from saved gifts` : `Save ${gift.name} for later`}
+          aria-label={
+            saved ? `Remove ${gift.name} from saved gifts` : `Save ${gift.name} for later`
+          }
           className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
             saved
               ? "border-burgundy bg-burgundy text-white"

@@ -39,14 +39,18 @@ export function GiftDetailView({ productId }: GiftDetailViewProps) {
       setVendor(null);
       setMoreFromShop([]);
       try {
-        const prod = await apiFetch<BackendProduct>(`/v1/products/${encodeURIComponent(productId)}`);
+        const prod = await apiFetch<BackendProduct>(
+          `/v1/products/${encodeURIComponent(productId)}`,
+        );
         if (!active) return;
         const mapped = mapBackendProduct(prod);
         setGift(mapped);
 
         const [vendorRes, shopProductsRes] = await Promise.allSettled([
           apiFetch<BackendVendor>(`/v1/vendors/${encodeURIComponent(prod.vendor_id)}`),
-          apiFetch<BackendProduct[]>(`/v1/products?vendor_id=${encodeURIComponent(prod.vendor_id)}`),
+          apiFetch<BackendProduct[]>(
+            `/v1/products?vendor_id=${encodeURIComponent(prod.vendor_id)}`,
+          ),
         ]);
         if (!active) return;
 
@@ -58,9 +62,7 @@ export function GiftDetailView({ productId }: GiftDetailViewProps) {
         }
         if (shopProductsRes.status === "fulfilled") {
           setMoreFromShop(
-            shopProductsRes.value
-              .filter((p) => p.id !== prod.id)
-              .map(mapBackendProduct),
+            shopProductsRes.value.filter((p) => p.id !== prod.id).map(mapBackendProduct),
           );
         }
       } catch (err) {
@@ -107,8 +109,14 @@ export function GiftDetailView({ productId }: GiftDetailViewProps) {
 
   return (
     <div className="mx-auto max-w-[1160px] space-y-8 px-7 pb-[100px] pt-[38px] max-mobile:px-4 max-mobile:pb-[80px] max-mobile:pt-[26px]">
-      <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
-        <Link href="/app/recommendations" className="font-semibold text-burgundy no-underline hover:underline">
+      <nav
+        aria-label="Breadcrumb"
+        className="flex flex-wrap items-center gap-2 text-[11px] text-muted"
+      >
+        <Link
+          href="/app/recommendations"
+          className="font-semibold text-burgundy no-underline hover:underline"
+        >
           Gifts
         </Link>
         <span aria-hidden="true">/</span>

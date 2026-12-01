@@ -52,10 +52,7 @@ export function CartView() {
       </div>
       <div className="grid grid-cols-2 gap-4 max-mobile:grid-cols-1">
         {savedGifts.map((item) => (
-          <div
-            key={item.id}
-            className={`${dataCardClass} flex items-center justify-between gap-4`}
-          >
+          <div key={item.id} className={`${dataCardClass} flex items-center justify-between gap-4`}>
             <div className="flex min-w-0 items-center gap-3.5">
               <Link href={`/app/gifts/${item.id}`} className="w-20 shrink-0 no-underline">
                 <GiftVisual tone={item.tone} imageUrl={item.imageUrl} variant="mini" />
@@ -129,17 +126,16 @@ export function CartView() {
             <div>
               <span className="text-[9px] font-extrabold uppercase text-burgundy">{cart.shop}</span>
               <h2 className="my-[5px] text-[23px]">
-                <Link href={`/app/gifts/${cart.id}`} className="text-inherit no-underline hover:text-burgundy">
+                <Link
+                  href={`/app/gifts/${cart.id}`}
+                  className="text-inherit no-underline hover:text-burgundy"
+                >
                   {cart.name}
                 </Link>
               </h2>
               <p className="m-0 text-[10px] text-muted">{cart.prep}</p>
               <div className="mt-3 flex flex-wrap items-center gap-4">
-                <QuantityStepper
-                  value={quantity}
-                  max={cart.stockQty}
-                  onChange={updateQuantity}
-                />
+                <QuantityStepper value={quantity} max={cart.stockQty} onChange={updateQuantity} />
                 <Link
                   href={`/app/gifts/${cart.id}`}
                   className={`${plainLinkClass} py-0 text-[11px]`}
