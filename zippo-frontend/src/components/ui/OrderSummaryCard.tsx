@@ -6,6 +6,7 @@ import { ArrowIcon } from "@/components/icons/ArrowIcon";
 
 type OrderSummaryCardProps = {
   gift: Gift;
+  quantity?: number;
   action: string;
   onAction: () => void;
   deliveryFee?: number;
@@ -16,6 +17,7 @@ type OrderSummaryCardProps = {
 
 export function OrderSummaryCard({
   gift,
+  quantity = 1,
   action,
   onAction,
   deliveryFee: overrideDeliveryFee,
@@ -23,7 +25,7 @@ export function OrderSummaryCard({
   prepayFee = 0,
   disabled = false,
 }: OrderSummaryCardProps) {
-  const base = calculateOrderTotals(gift.price);
+  const base = calculateOrderTotals(gift.price * quantity);
   const deliveryFee = overrideDeliveryFee ?? base.deliveryFee;
   const serviceFee = overrideServiceFee ?? base.serviceFee;
   const total = base.subtotal + deliveryFee + serviceFee + prepayFee;
@@ -32,7 +34,7 @@ export function OrderSummaryCard({
     <aside className="sticky top-5 rounded-[14px] border border-line bg-white p-[26px] max-mobile:static">
       <h2 className="mb-[7px] text-[23px]">Order summary</h2>
       <div className="my-[15px] flex justify-between text-[11px]">
-        <span>Gift subtotal</span>
+        <span>Gift subtotal{quantity > 1 ? ` (×${quantity})` : ""}</span>
         <strong>{peso(base.subtotal)}</strong>
       </div>
       <div className="my-[15px] flex justify-between text-[11px]">
