@@ -118,6 +118,9 @@ export type BackendOrder = {
   hide_sender_name?: boolean;
   delivery_notes?: string;
   buyer_name?: string;
+  assigned_rider_name?: string | null;
+  rider_lat?: number | null;
+  rider_lng?: number | null;
   events: Array<{
     from_status: string | null;
     to_status: string;
@@ -147,6 +150,7 @@ export type ServiceZoneDTO = {
   id: string;
   name: string;
   base_fee_centavos: number;
+  polygon?: Array<[number, number]>;
   is_active: boolean;
 };
 

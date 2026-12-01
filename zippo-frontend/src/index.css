@@ -63,6 +63,15 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  .leaflet-container svg {
+    width: initial;
+    height: initial;
+    fill: initial;
+    stroke: initial;
+    stroke-width: initial;
+    stroke-linecap: initial;
+    stroke-linejoin: initial;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
