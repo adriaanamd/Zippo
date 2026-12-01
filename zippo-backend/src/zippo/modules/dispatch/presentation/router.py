@@ -87,6 +87,7 @@ class ServiceZoneResponse(BaseModel):
     id: UUID
     name: str
     base_fee_centavos: int
+    polygon: list[tuple[float, float]] = []
     is_active: bool
 
 
@@ -107,6 +108,7 @@ async def list_service_zones(
             id=z.id,
             name=z.name,
             base_fee_centavos=z.base_fee.centavos,
+            polygon=z.polygon,
             is_active=z.is_active,
         )
         for z in zones
@@ -215,6 +217,7 @@ async def get_rider_dashboard(
 ) -> dict[str, object]:
     rider = await service._require_rider_by_user(principal.user_id)
     shift = await service._shifts.get_active_shift(rider.id)
+    latest_ping = await service._locations.get_latest(rider.id)
     offers = await service._offers.list_pending_for_rider(rider.id)
     assignments = await service._assignments.list_active_for_rider(rider.id)
     bal_row = await session.get(RiderCashBalanceORM, rider.id)
@@ -303,8 +306,12 @@ async def get_rider_dashboard(
             "vendor_name": v.shop_name if v else "",
             "vendor_area": v.area if v else "",
             "vendor_address": v.address_line if v else "",
+            "vendor_lat": v.lat if v else None,
+            "vendor_lng": v.lng if v else None,
             "recipient_name": o.recipient_name if o else "",
             "recipient_address": o.recipient_address if o else "",
+            "recipient_lat": o.recipient_lat if o else None,
+            "recipient_lng": o.recipient_lng if o else None,
             "window_start": o.window_start.isoformat() if o else None,
             "window_end": o.window_end.isoformat() if o else None,
             "delivery_fee_centavos": o.delivery_fee_centavos if o else 0,
@@ -325,6 +332,15 @@ async def get_rider_dashboard(
         "full_name": rider.full_name,
         "verification_status": rider.verification_status.value,
         "online": shift is not None,
+        "current_location": (
+            {
+                "lat": latest_ping.point.lat,
+                "lng": latest_ping.point.lng,
+                "recorded_at": latest_ping.recorded_at.isoformat(),
+            }
+            if latest_ping is not None
+            else None
+        ),
         "jobs_today": jobs_today,
         "earnings_today_centavos": earnings_today,
         "cash_held_centavos": cash_held,

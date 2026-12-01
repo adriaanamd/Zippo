@@ -22,6 +22,7 @@ from zippo.modules.identity.presentation.dependencies import (
     get_event_bus,
     require_roles,
 )
+from zippo.shared.domain.value_objects import GeoPoint
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
 router = APIRouter(prefix="/v1", tags=["catalog"])
@@ -57,6 +58,8 @@ class VendorUpdateRequest(BaseModel):
     description: str | None = None
     area: str | None = None
     address_line: str | None = None
+    lat: float | None = None
+    lng: float | None = None
     hourly_capacity: int | None = Field(default=None, gt=0)
 
 
@@ -276,6 +279,8 @@ async def update_my_vendor_profile(
         vendor.area = payload.area.strip()
     if payload.address_line is not None:
         vendor.address_line = payload.address_line.strip()
+    if payload.lat is not None and payload.lng is not None:
+        vendor.point = GeoPoint(lat=payload.lat, lng=payload.lng)
     if payload.hourly_capacity is not None:
         vendor.hourly_capacity = payload.hourly_capacity
     await service._vendors.save(vendor)

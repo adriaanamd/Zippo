@@ -102,4 +102,9 @@ async def test_rider_shift_location_and_offer_accept_api() -> None:
         assert acc.status_code == 200
         assert acc.json()["order_id"] == str(order_id)
 
+        dash = await client.get("/v1/rider/dashboard", headers=headers)
+        assert dash.status_code == 200
+        assert dash.json()["current_location"]["lat"] == pytest.approx(14.835)
+        assert dash.json()["current_location"]["lng"] == pytest.approx(120.283)
+
     await app.state.engine.dispose()

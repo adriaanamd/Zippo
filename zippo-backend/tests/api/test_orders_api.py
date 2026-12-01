@@ -164,6 +164,11 @@ async def test_orders_api_cod_fulfillment_and_sse_privacy() -> None:
         sse_before = await client.get(f"/v1/orders/{order_id}/track", headers=buyer_h)
         assert '"rider_location": null' in sse_before.text
 
+        # Buyer /v1/orders also does not expose rider GPS
+        buyer_orders = await client.get("/v1/orders", headers=buyer_h)
+        assert buyer_orders.status_code == 200
+        assert buyer_orders.json()[0]["rider_lat"] is None
+
         for st in ["accepted", "preparing", "ready"]:
             patch_res = await client.patch(
                 f"/v1/vendor/orders/{order_id}",
@@ -190,6 +195,13 @@ async def test_orders_api_cod_fulfillment_and_sse_privacy() -> None:
                 )
             )
             await session.commit()
+
+        # Store owner sees assigned rider's live GPS on /v1/vendor/orders
+        vendor_orders = await client.get("/v1/vendor/orders", headers=vendor_h)
+        assert vendor_orders.status_code == 200
+        assert vendor_orders.json()[0]["assigned_rider_name"] == "Kuya Bong"
+        assert vendor_orders.json()[0]["rider_lat"] == pytest.approx(14.839)
+        assert vendor_orders.json()[0]["rider_lng"] == pytest.approx(120.285)
 
         pick_res = await client.post(f"/v1/rider/jobs/{order_id}/pickup", headers=rider_h)
         assert pick_res.status_code == 200

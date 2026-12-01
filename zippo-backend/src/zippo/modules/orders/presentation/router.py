@@ -18,6 +18,11 @@ from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
+from zippo.modules.dispatch.infrastructure.models import (
+    DeliveryAssignmentORM,
+    RiderLocationORM,
+    RiderORM,
+)
 from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDeliveryAssignmentRepository,
     SqlAlchemyRiderLocationRepository,
@@ -129,6 +134,9 @@ class OrderResponse(BaseModel):
     hide_sender_name: bool = False
     delivery_notes: str = ""
     buyer_name: str = ""
+    assigned_rider_name: str | None = None
+    rider_lat: float | None = None
+    rider_lng: float | None = None
     events: list[OrderEventDTO]
 
 
@@ -151,6 +159,9 @@ def _to_order_resp(
     vendor_lat: float | None = None,
     vendor_lng: float | None = None,
     buyer_name: str = "",
+    assigned_rider_name: str | None = None,
+    rider_lat: float | None = None,
+    rider_lng: float | None = None,
 ) -> OrderResponse:
     return OrderResponse(
         id=order.id,
@@ -179,6 +190,9 @@ def _to_order_resp(
         hide_sender_name=order.hide_sender_name,
         delivery_notes=order.delivery_notes,
         buyer_name=buyer_name,
+        assigned_rider_name=assigned_rider_name,
+        rider_lat=rider_lat,
+        rider_lng=rider_lng,
         events=[
             OrderEventDTO(
                 from_status=e.from_status.value if e.from_status else None,
@@ -191,9 +205,15 @@ def _to_order_resp(
     )
 
 
-async def _enrich_orders(orders: list[Order], session: AsyncSession) -> list[OrderResponse]:
+async def _enrich_orders(
+    orders: list[Order],
+    session: AsyncSession,
+    *,
+    include_rider_tracking: bool = False,
+) -> list[OrderResponse]:
     if not orders:
         return []
+    order_ids = {o.id for o in orders}
     product_ids = {o.product_id for o in orders}
     vendor_ids = {o.vendor_id for o in orders}
     buyer_ids = {o.buyer_id for o in orders}
@@ -215,11 +235,57 @@ async def _enrich_orders(orders: list[Order], session: AsyncSession) -> list[Ord
         .scalars()
         .all()
     }
+    order_rider: dict[UUID, tuple[str, float | None, float | None]] = {}
+    if include_rider_tracking:
+        assignments = (
+            (
+                await session.execute(
+                    select(DeliveryAssignmentORM).where(
+                        DeliveryAssignmentORM.order_id.in_(order_ids),
+                        DeliveryAssignmentORM.status == "active",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        rider_ids = {a.rider_id for a in assignments}
+        if rider_ids:
+            riders_by_id = {
+                r.id: r
+                for r in (
+                    await session.execute(select(RiderORM).where(RiderORM.id.in_(rider_ids)))
+                )
+                .scalars()
+                .all()
+            }
+            rider_locs: dict[UUID, tuple[float, float]] = {}
+            for rid in rider_ids:
+                ping = (
+                    await session.execute(
+                        select(RiderLocationORM)
+                        .where(RiderLocationORM.rider_id == rid)
+                        .order_by(RiderLocationORM.recorded_at.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if ping is not None:
+                    rider_locs[rid] = (ping.lat, ping.lng)
+            for a in assignments:
+                r = riders_by_id.get(a.rider_id)
+                loc = rider_locs.get(a.rider_id)
+                order_rider[a.order_id] = (
+                    r.full_name if r else "Assigned rider",
+                    loc[0] if loc else None,
+                    loc[1] if loc else None,
+                )
+
     out: list[OrderResponse] = []
     for o in orders:
         p = prods.get(o.product_id)
         v = vendors.get(o.vendor_id)
         b = buyers.get(o.buyer_id)
+        rider_info = order_rider.get(o.id)
         out.append(
             _to_order_resp(
                 o,
@@ -229,6 +295,9 @@ async def _enrich_orders(orders: list[Order], session: AsyncSession) -> list[Ord
                 vendor_lat=v.lat if v else None,
                 vendor_lng=v.lng if v else None,
                 buyer_name=b.full_name if b else "",
+                assigned_rider_name=rider_info[0] if rider_info else None,
+                rider_lat=rider_info[1] if rider_info else None,
+                rider_lng=rider_info[2] if rider_info else None,
             )
         )
     return out
@@ -333,7 +402,7 @@ async def list_vendor_orders(
     if vendor is None:
         return []
     orders = await SqlAlchemyOrderRepository(session).list_by_vendor(vendor.id)
-    return await _enrich_orders(orders, session)
+    return await _enrich_orders(orders, session, include_rider_tracking=True)
 
 
 @router.patch("/vendor/orders/{order_id}", response_model=OrderResponse)
