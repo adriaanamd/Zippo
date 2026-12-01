@@ -36,7 +36,7 @@ from zippo.modules.identity.presentation.dependencies import (
 from zippo.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.modules.orders.infrastructure.models import OrderEventORM, OrderORM
-from zippo.shared.domain.exceptions import ConflictError, NotFoundError
+from zippo.shared.domain.exceptions import ConflictError, ForbiddenError, NotFoundError
 from zippo.shared.domain.value_objects import uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo.shared.infrastructure.uploads import (
@@ -537,8 +537,33 @@ async def get_rider_dashboard(
 
     today = now_utc.date()
     jobs_today = await service._assignments.count_today_for_rider(rider.id)
+    waived_order_ids = (
+        {
+            cid
+            for cid in (
+                await session.execute(
+                    select(CodCollectionORM.order_id).where(
+                        CodCollectionORM.order_id.in_(order_ids),
+                        CodCollectionORM.fee_waived.is_(True),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        }
+        if order_ids
+        else set()
+    )
     earnings_today = sum(
-        (orders_map[c.order_id].delivery_fee_centavos if c.order_id in orders_map else 0)
+        (
+            orders_map[c.order_id].delivery_fee_centavos
+            + orders_map[c.order_id].prepay_fee_centavos
+            if c.order_id in orders_map
+            and c.order_id not in waived_order_ids
+            and orders_map[c.order_id].status
+            in {OrderStatus.CASH_COLLECTED.value, OrderStatus.CASH_REMITTED.value}
+            else 0
+        )
         for c in history_rows
         if c.completed_at and c.completed_at.date() == today
     )
@@ -610,6 +635,14 @@ async def get_rider_dashboard(
     }
 
 
+async def _assert_under_carry_cap(session: AsyncSession, rider_id: UUID) -> None:
+    bal_row = await session.get(RiderCashBalanceORM, rider_id)
+    if bal_row is not None and bal_row.balance_centavos >= bal_row.carry_cap_centavos:
+        raise ForbiddenError(
+            "Cash carry cap reached; submit cash remittance before accepting new jobs"
+        )
+
+
 @router.post("/rider/jobs/{order_id}/claim")
 async def claim_ready_order(
     order_id: UUID,
@@ -619,6 +652,7 @@ async def claim_ready_order(
 ) -> dict[str, str]:
     rider = await service._require_rider_by_user(principal.user_id)
     rider.assert_eligible_for_shift()
+    await _assert_under_carry_cap(session, rider.id)
     if await service._shifts.get_active_shift(rider.id) is None:
         raise ConflictError("Go online before claiming a delivery")
     order_row = await session.get(OrderORM, order_id)
@@ -672,6 +706,8 @@ async def accept_rider_offer(
     session: AsyncSession = Depends(get_db_session),
     service: DispatchService = Depends(get_dispatch_service),
 ) -> dict[str, str]:
+    rider = await service._require_rider_by_user(principal.user_id)
+    await _assert_under_carry_cap(session, rider.id)
     assignment = await service.accept_offer(user_id=principal.user_id, offer_id=offer_id)
     order_row = await session.get(OrderORM, assignment.order_id)
     if order_row is not None and order_row.status in {

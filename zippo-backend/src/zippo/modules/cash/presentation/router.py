@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -195,10 +195,28 @@ async def get_rider_cash_details(
         .scalars()
         .all()
     )
+    today_utc = datetime.now(UTC).date()
+    earnings_total_c = 0
+    earnings_today_c = 0
+    for c in col_rows:
+        if c.fee_waived:
+            continue
+        o = orders_map.get(c.order_id)
+        if o is None:
+            continue
+        fee_c = o.delivery_fee_centavos + o.prepay_fee_centavos
+        earnings_total_c += fee_c
+        if c.collected_at.date() == today_utc:
+            earnings_today_c += fee_c
+
     return {
         "balance_centavos": bal.balance.centavos,
         "carry_cap_centavos": bal.carry_cap.centavos,
         "exceeds_carry_cap": bal.exceeds_carry_cap,
+        "earnings_total_centavos": earnings_total_c,
+        "earnings_today_centavos": earnings_today_c,
+        "net_remittance_centavos": max(0, bal.balance.centavos - earnings_total_c),
+        "surplus_payout_centavos": max(0, earnings_total_c - bal.balance.centavos),
         "collections": [
             {
                 "id": str(c.id),

@@ -122,11 +122,15 @@ class CashService:
 
         commission = order.subtotal.percentage_bps(self._commission_bps)
         vendor_share = order.subtotal - commission
-        zippo_share = collect_amount - vendor_share
+        rider_share = (
+            Money.zero() if fee_waived else (order.delivery_fee + order.prepay_fee)
+        )
+        zippo_share = collect_amount - vendor_share - rider_share
 
         postings = [
             ("rider_cash", collect_amount, Money.zero(), f"COD collected for {order.order_code}"),
             ("vendor_payable", Money.zero(), vendor_share, f"Vendor share {order.order_code}"),
+            ("rider_payable", Money.zero(), rider_share, f"Rider earnings {order.order_code}"),
             ("zippo_revenue", Money.zero(), zippo_share, f"Commission & fees {order.order_code}"),
         ]
         entries = BalancedTransactionBuilder.build_group(
