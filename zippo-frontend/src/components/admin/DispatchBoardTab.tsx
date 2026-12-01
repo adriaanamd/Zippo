@@ -11,7 +11,7 @@ import {
   eyebrowClass,
   fieldInputClass,
 } from "@/lib/styles/primitives";
-import { DeliveryMap, type GeoMapPin } from "@/components/ui/DeliveryMap";
+import { DeliveryMap, type GeoMapPin, type GeoMapRoute } from "@/components/ui/DeliveryMap";
 import { StatusPill } from "@/components/ui/StatusPill";
 
 export function DispatchBoardTab({
@@ -57,6 +57,18 @@ export function DispatchBoardTab({
     })),
   ];
 
+  const routes: GeoMapRoute[] = dispatchQueue
+    .slice(0, 6)
+    .filter((o) => o.vendor_lat != null && o.vendor_lng != null)
+    .map((o) => ({
+      points: [
+        [o.vendor_lat!, o.vendor_lng!],
+        [o.recipient_lat, o.recipient_lng],
+      ],
+      tone: "burgundy" as const,
+      label: `${o.order_code} route`,
+    }));
+
   const handleAssign = async (orderId: string) => {
     const riderId = selectedRiderByOrder[orderId] ?? verifiedRiders[0]?.id;
     if (!riderId) {
@@ -92,6 +104,7 @@ export function DispatchBoardTab({
           variant="dispatch"
           zones={zones.map((z) => ({ name: z.name, polygon: z.polygon }))}
           pins={pins}
+          routes={routes}
           badge="Live coordinates · Latest rider pings & shop locations"
         />
       </section>

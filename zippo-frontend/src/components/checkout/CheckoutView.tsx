@@ -26,6 +26,7 @@ import {
   plainLinkClass,
 } from "@/lib/styles/primitives";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { DeliveryMap, type GeoMapPin, type GeoMapRoute } from "@/components/ui/DeliveryMap";
 import { OrderSummaryCard } from "@/components/ui/OrderSummaryCard";
 import { PayerOptionCard } from "@/components/checkout/PayerOptionCard";
 import { OrderConfirmation } from "@/components/checkout/OrderConfirmation";
@@ -276,6 +277,56 @@ export function CheckoutView() {
                 placeholder="Street, barangay, Olongapo City"
               />
             </label>
+            <div className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+              <span>
+                Drop-off pin ({dropoffCoords.lat.toFixed(5)}, {dropoffCoords.lng.toFixed(5)})
+              </span>
+              <div className="mt-1.5">
+                <DeliveryMap
+                  variant="picker"
+                  pins={[
+                    ...(cart.vendorLat != null && cart.vendorLng != null
+                      ? ([
+                          {
+                            label: "V",
+                            title: cart.shop,
+                            subtitle: "Pickup shop",
+                            lat: cart.vendorLat,
+                            lng: cart.vendorLng,
+                            tone: "ochre",
+                          },
+                        ] satisfies GeoMapPin[])
+                      : []),
+                    {
+                      label: "D",
+                      title: recipientName.trim() || "Recipient drop-off",
+                      subtitle: recipientAddress.trim() || "Drag pin or click map",
+                      lat: dropoffCoords.lat,
+                      lng: dropoffCoords.lng,
+                      tone: "burgundy",
+                      draggable: true,
+                      onDragEnd: (lat, lng) => setDropoffCoords({ lat, lng }),
+                    },
+                  ]}
+                  routes={
+                    cart.vendorLat != null && cart.vendorLng != null
+                      ? ([
+                          {
+                            points: [
+                              [cart.vendorLat, cart.vendorLng],
+                              [dropoffCoords.lat, dropoffCoords.lng],
+                            ],
+                            tone: "burgundy",
+                            label: "Estimated delivery route",
+                          },
+                        ] satisfies GeoMapRoute[])
+                      : undefined
+                  }
+                  onMapClick={(lat, lng) => setDropoffCoords({ lat, lng })}
+                  badge="Click map or drag D pin"
+                />
+              </div>
+            </div>
             <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
               Gift card message (max 300 chars)
               <input

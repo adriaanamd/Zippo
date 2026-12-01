@@ -14,6 +14,7 @@ import {
   settingsLayoutClass,
 } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
+import { DeliveryMap } from "@/components/ui/DeliveryMap";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 type SessionDTO = {
@@ -36,6 +37,10 @@ export function BuyerProfileView() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [addressLine, setAddressLine] = useState("");
+  const [addressCoords, setAddressCoords] = useState<{ lat: number; lng: number }>({
+    lat: 14.835,
+    lng: 120.283,
+  });
   const [addresses, setAddresses] = useState<UserAddress[]>([]);
   const [sessions, setSessions] = useState<SessionDTO[]>([]);
   const [consents, setConsents] = useState<Record<string, boolean>>({});
@@ -58,6 +63,7 @@ export function BuyerProfileView() {
       setAddresses(addrsRes);
       if (addrsRes.length > 0) {
         setAddressLine(`${addrsRes[0].street_line}, ${addrsRes[0].barangay}`);
+        setAddressCoords({ lat: addrsRes[0].lat, lng: addrsRes[0].lng });
       }
       setConsents(consentsRes.consents);
     } catch {
@@ -106,8 +112,8 @@ export function BuyerProfileView() {
             barangay: "East Bajac-Bajac",
             street_line: addressLine.trim(),
             landmark: "",
-            lat: 14.835,
-            lng: 120.283,
+            lat: addressCoords.lat,
+            lng: addressCoords.lng,
           }),
         });
       }
@@ -196,6 +202,32 @@ export function BuyerProfileView() {
                 placeholder="Enter your Olongapo City street and barangay"
               />
             </label>
+            <div className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+              <span>
+                Saved address pin ({addressCoords.lat.toFixed(5)}, {addressCoords.lng.toFixed(5)})
+              </span>
+              <div className="mt-1.5">
+                <DeliveryMap
+                  variant="picker"
+                  center={[addressCoords.lat, addressCoords.lng]}
+                  zoom={15}
+                  pins={[
+                    {
+                      label: "D",
+                      title: "Default delivery pin",
+                      subtitle: addressLine || "Click map or drag pin",
+                      lat: addressCoords.lat,
+                      lng: addressCoords.lng,
+                      tone: "burgundy",
+                      draggable: true,
+                      onDragEnd: (lat, lng) => setAddressCoords({ lat, lng }),
+                    },
+                  ]}
+                  onMapClick={(lat, lng) => setAddressCoords({ lat, lng })}
+                  badge="Click map or drag D pin"
+                />
+              </div>
+            </div>
           </div>
           <button
             className={buttonClass({ className: "mt-[25px]" })}

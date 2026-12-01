@@ -7,7 +7,7 @@ import { ApiClientError, apiFetch, type BackendOrder } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
 import { buttonClass, eyebrowClass } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
-import { DeliveryMap, type GeoMapPin } from "@/components/ui/DeliveryMap";
+import { DeliveryMap, type GeoMapPin, type GeoMapRoute } from "@/components/ui/DeliveryMap";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { StatusPill } from "@/components/ui/StatusPill";
 
@@ -72,9 +72,14 @@ export function BuyerOrdersView() {
   useEffect(() => {
     if (!activeOrder) return;
     let active = true;
+    const orderId = activeOrder.id;
+    const isTerminal = ["delivered", "cash_collected", "cash_remitted", "cancelled"].includes(
+      activeOrder.status,
+    );
+
     async function pollTrack() {
       try {
-        const res = await fetch(`/api/zippo/v1/orders/${activeOrder?.id}/track`, {
+        const res = await fetch(`/api/zippo/v1/orders/${orderId}/track`, {
           headers: {
             Authorization: `Bearer ${window.sessionStorage.getItem("zippo_access_token") ?? ""}`,
           },
@@ -83,17 +88,32 @@ export function BuyerOrdersView() {
         const match = text.match(/data:\s*(\{.*\})/);
         if (active && match) {
           const parsed = JSON.parse(match[1]) as {
+            status?: string;
             rider_location?: { lat: number; lng: number } | null;
           };
           setRiderLoc(parsed.rider_location ?? null);
+          if (parsed.status && parsed.status !== activeOrder?.status) {
+            const refreshed = await apiFetch<BackendOrder[]>("/v1/orders");
+            if (active) setOrders(refreshed);
+          }
         }
       } catch {
         // Ignore transient SSE poll errors
       }
     }
+
     void pollTrack();
+    if (isTerminal) {
+      return () => {
+        active = false;
+      };
+    }
+    const interval = window.setInterval(() => {
+      void pollTrack();
+    }, 4000);
     return () => {
       active = false;
+      window.clearInterval(interval);
     };
   }, [activeOrder]);
 
@@ -153,9 +173,34 @@ export function BuyerOrdersView() {
     pins.push({
       label: "R",
       title: "Rider live GPS",
+      subtitle: "Out for delivery",
       lat: riderLoc.lat,
       lng: riderLoc.lng,
       tone: "forest",
+      pulse: true,
+    });
+  }
+
+  const routes: GeoMapRoute[] = [];
+  const hasVendor = activeOrder.vendor_lat != null && activeOrder.vendor_lng != null;
+  const hasRecipient = activeOrder.recipient_lat != null && activeOrder.recipient_lng != null;
+  if (riderLoc && hasRecipient) {
+    routes.push({
+      points: [
+        [riderLoc.lat, riderLoc.lng],
+        [activeOrder.recipient_lat!, activeOrder.recipient_lng!],
+      ],
+      tone: "forest",
+      label: "Rider to drop-off",
+    });
+  } else if (hasVendor && hasRecipient) {
+    routes.push({
+      points: [
+        [activeOrder.vendor_lat!, activeOrder.vendor_lng!],
+        [activeOrder.recipient_lat!, activeOrder.recipient_lng!],
+      ],
+      tone: "burgundy",
+      label: "Planned delivery route",
     });
   }
 
@@ -226,8 +271,8 @@ export function BuyerOrdersView() {
             })}
           </div>
         </div>
-        <DeliveryMap pins={pins}>
-          <div className="absolute bottom-[15px] left-[15px] right-[15px] z-[3] flex flex-col rounded-[9px] bg-white p-3 text-[10px]">
+        <DeliveryMap pins={pins} routes={routes} bottomOverlay>
+          <div className="pointer-events-none absolute bottom-[15px] left-[15px] right-[15px] z-[680] flex flex-col rounded-[9px] border border-line bg-white/95 p-3 text-[10px] shadow-sm">
             <strong>{riderLoc ? "Rider live GPS active" : "Tracking starts after pickup"}</strong>
             <span className="mt-[3px] text-[8px] text-muted">
               {riderLoc
