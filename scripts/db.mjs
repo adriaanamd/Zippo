@@ -3,7 +3,8 @@
  * Manage the ZIPPO PostgreSQL database without requiring Docker.
  *
  * Usage:
- *   node scripts/db.mjs up      (default: start Postgres if down, migrate, seed)
+ *   node scripts/db.mjs up      (default: start Postgres if down, migrate)
+ *   node scripts/db.mjs seed    (seed staging/development data)
  *   node scripts/db.mjs down    (stop Postgres service or Docker container)
  *   node scripts/db.mjs status  (report port/service reachability)
  */
@@ -183,25 +184,33 @@ async function ensurePostgresRunning(host, port) {
   process.exit(1);
 }
 
-function runMigrationsAndSeed(env) {
+function runMigrations(env) {
   const venvAlembic = isWin
     ? path.join(backendDir, ".venv", "Scripts", "alembic.exe")
     : path.join(backendDir, ".venv", "bin", "alembic");
-  const venvPython = isWin
-    ? path.join(backendDir, ".venv", "Scripts", "python.exe")
-    : path.join(backendDir, ".venv", "bin", "python");
 
   if (!process.argv.includes("--skip-migrate") && fs.existsSync(venvAlembic)) {
     console.log("[zippo-db] Running Alembic migrations...");
     const mig = runSync(venvAlembic, ["upgrade", "head"], { cwd: backendDir, env });
     if (mig.status !== 0) process.exit(mig.status ?? 1);
   }
+}
 
-  if (!process.argv.includes("--skip-seed") && fs.existsSync(venvPython)) {
-    console.log("[zippo-db] Seeding database (idempotent)...");
-    const seed = runSync(venvPython, ["-m", "zippo.seed"], { cwd: backendDir, env });
-    if (seed.status !== 0) process.exit(seed.status ?? 1);
+function runSeed(env) {
+  const venvPython = isWin
+    ? path.join(backendDir, ".venv", "Scripts", "python.exe")
+    : path.join(backendDir, ".venv", "bin", "python");
+
+  if (!fs.existsSync(venvPython)) {
+    console.error(
+      `[zippo-db] Backend virtual environment not found at ${venvPython}. Set up zippo-backend/.venv first.`,
+    );
+    process.exit(1);
   }
+
+  console.log("[zippo-db] Seeding database...");
+  const seed = runSync(venvPython, ["-m", "zippo.seed"], { cwd: backendDir, env });
+  if (seed.status !== 0) process.exit(seed.status ?? 1);
 }
 
 async function main() {
@@ -234,9 +243,21 @@ async function main() {
     process.exit(0);
   }
 
+  if (action === "seed") {
+    if (!(await canConnectTcp(host, port))) {
+      console.error(
+        `[zippo-db] PostgreSQL is not reachable on ${host}:${port}. Run "npm run db:up" first.`,
+      );
+      process.exit(1);
+    }
+    runSeed(env);
+    console.log("[zippo-db] Database seeded.");
+    process.exit(0);
+  }
+
   // Default: "up"
   await ensurePostgresRunning(host, port);
-  runMigrationsAndSeed(env);
+  runMigrations(env);
   console.log("[zippo-db] Database ready.");
 }
 

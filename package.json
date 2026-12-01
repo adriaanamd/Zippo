@@ -7,6 +7,7 @@
     "dev:all": "node scripts/start-app.mjs",
     "db": "node scripts/db.mjs up",
     "db:up": "node scripts/db.mjs up",
+    "db:seed": "node scripts/db.mjs seed",
     "db:down": "node scripts/db.mjs down",
     "db:status": "node scripts/db.mjs status",
     "db:logs": "docker compose -f zippo-backend/docker-compose.yml logs -f postgres",
