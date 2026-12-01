@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { enqueueRiderRequest } from "@/lib/storage/riderOfflineQueue";
 import { useNotice } from "@/providers/NoticeProvider";
 import type { RiderDashboardPayload } from "@/components/rider/RiderPortal";
 import { buttonClass, cardHeadingClass, dataCardClass, eyebrowClass } from "@/lib/styles/primitives";
@@ -45,7 +46,14 @@ export function RiderLiveMap({ dashboard, selectedOrderId, onRefresh }: RiderLiv
         if (successMsg) showNotice(successMsg);
         await onRefresh();
       } catch (err) {
-        if (successMsg) {
+        if (err instanceof TypeError || (typeof navigator !== "undefined" && !navigator.onLine)) {
+          enqueueRiderRequest({
+            path: "/v1/rider/location",
+            method: "POST",
+            body: JSON.stringify({ lat, lng }),
+          });
+          if (successMsg) showNotice("Offline — GPS update queued to sync.");
+        } else if (successMsg) {
           showNotice(err instanceof ApiClientError ? err.message : "Failed to update GPS location.");
         }
       } finally {

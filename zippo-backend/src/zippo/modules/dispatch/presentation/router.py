@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -775,3 +777,31 @@ async def decline_rider_offer(
         "status": offer.status.value,
         "cascaded": cascaded,
     }
+
+
+@router.get("/rider/events")
+async def stream_rider_events(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
+    service: DispatchService = Depends(get_dispatch_service),
+) -> StreamingResponse:
+    """SSE snapshot stream for pending dispatch offers, active assignments, and carry-cap alerts."""
+    rider = await service._require_rider_by_user(principal.user_id)
+    shift = await service._shifts.get_active_shift(rider.id)
+    offers = await service._offers.list_pending_for_rider(rider.id)
+    assignments = await service._assignments.list_active_for_rider(rider.id)
+    bal_row = await session.get(RiderCashBalanceORM, rider.id)
+    carry_cap = bal_row.carry_cap_centavos if bal_row else 500_000
+    cash_held = bal_row.balance_centavos if bal_row else 0
+    snapshot = {
+        "rider_id": str(rider.id),
+        "online": shift is not None,
+        "pending_offers_count": len(offers),
+        "active_assignments_count": len(assignments),
+        "carry_cap_blocked": cash_held >= carry_cap,
+    }
+
+    async def event_stream() -> AsyncIterator[str]:
+        yield f"event: rider_snapshot\ndata: {json.dumps(snapshot)}\n\n"
+
+    return StreamingResponse(event_stream(), media_type="text/event-stream")

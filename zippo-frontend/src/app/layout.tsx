@@ -1,13 +1,24 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@/index.css";
 import { AppProviders } from "@/providers/AppProviders";
 
 export const metadata: Metadata = {
   title: "Zippo",
   description: "Thoughtful gifts from local shops in Olongapo City.",
+  manifest: "/manifest.webmanifest",
   icons: {
     icon: "/favicon.png",
+    apple: "/favicon.png",
   },
+  appleWebApp: {
+    capable: true,
+    title: "ZIPPO",
+    statusBarStyle: "default",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#8b1520",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

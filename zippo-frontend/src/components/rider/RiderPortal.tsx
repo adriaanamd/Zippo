@@ -4,6 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RIDER_TABS } from "@/lib/constants/zippo";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
+import {
+  flushRiderOfflineQueue,
+  readOfflineQueue,
+} from "@/lib/storage/riderOfflineQueue";
 import { useAuth } from "@/providers/AuthProvider";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
@@ -117,6 +121,8 @@ export function RiderPortal() {
   const [onboardVehicle, setOnboardVehicle] = useState("motorcycle");
   const [onboardCapacity, setOnboardCapacity] = useState(4);
   const [onboardSaving, setOnboardSaving] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+  const [queuedCount, setQueuedCount] = useState(0);
 
   const loadDashboard = useCallback(async (silent = false) => {
     if (!silent) {
@@ -156,9 +162,39 @@ export function RiderPortal() {
   }, [loadDashboard]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    }
+    setIsOffline(!navigator.onLine);
+    setQueuedCount(readOfflineQueue().length);
+
+    const handleOnline = () => {
+      setIsOffline(false);
+      void flushRiderOfflineQueue().then((flushed) => {
+        setQueuedCount(readOfflineQueue().length);
+        if (flushed > 0) {
+          showNotice(`Synced ${flushed} offline update(s).`);
+          void loadDashboard(true);
+        }
+      });
+    };
+    const handleOffline = () => setIsOffline(true);
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [loadDashboard, showNotice]);
+
+  useEffect(() => {
     const id = window.setInterval(() => {
+      setQueuedCount(readOfflineQueue().length);
+      if (typeof navigator !== "undefined" && !navigator.onLine) return;
       void loadDashboard(true);
-    }, 8000);
+    }, 6000);
     return () => window.clearInterval(id);
   }, [loadDashboard]);
 
@@ -288,6 +324,13 @@ export function RiderPortal() {
   return (
     <PortalShell portal="Rider" nav={RIDER_TABS} mobile active={tab} onNav={setTab}>
       <div className="mx-auto max-w-[700px]">
+        {(isOffline || queuedCount > 0) && (
+          <div className="mb-4 rounded-[10px] border border-[#eed8af] bg-[#fff9ee] px-3.5 py-2.5 text-[10px] text-[#754a04]">
+            {isOffline
+              ? "Offline mode — location pings will queue locally and sync automatically once connected."
+              : `${queuedCount} queued offline update(s) waiting to sync…`}
+          </div>
+        )}
         <div className="flex justify-between max-mobile:flex-col">
           <div>
             <span className={eyebrowClass()}>
