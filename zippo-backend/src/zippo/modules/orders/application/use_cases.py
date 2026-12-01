@@ -43,6 +43,12 @@ class PrepayCashLookup(Protocol):
     async def has_collected_cash(self, order_id: UUID) -> bool: ...
 
 
+class ReadyOrderDispatcher(Protocol):
+    """Outbound port triggering M3 auto-dispatch when an order becomes READY."""
+
+    async def dispatch_ready_order(self, order_id: UUID) -> None: ...
+
+
 class DefaultCodRiskChecker:
     """Default permissive COD checker capped at PHP 1,500 when no strike repo is wired."""
 
@@ -75,6 +81,7 @@ class OrderService:
         events: EventPublisher,
         strike_recorder: BuyerStrikeRecorder | None = None,
         prepay_lookup: PrepayCashLookup | None = None,
+        ready_dispatcher: ReadyOrderDispatcher | None = None,
         service_fee_centavos: int = 1500,
         prepay_fee_centavos: int = 3500,
     ) -> None:
@@ -88,6 +95,7 @@ class OrderService:
         self._cod_risk = cod_risk
         self._strike_recorder = strike_recorder
         self._prepay_lookup = prepay_lookup
+        self._ready_dispatcher = ready_dispatcher
         self._clock = clock
         self._ids = ids
         self._events = events
@@ -259,6 +267,11 @@ class OrderService:
                 payload={"order_id": str(order.id), "vendor_id": str(vendor.id)},
             )
         )
+        if target_status == OrderStatus.READY and self._ready_dispatcher is not None:
+            await self._ready_dispatcher.dispatch_ready_order(order.id)
+            refreshed = await self._orders.get_by_id(order.id)
+            if refreshed is not None:
+                return refreshed
         return order
 
     async def rider_pickup(self, *, rider_user_id: UUID, order_id: UUID) -> Order:

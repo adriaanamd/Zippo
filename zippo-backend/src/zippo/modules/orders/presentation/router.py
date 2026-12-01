@@ -44,6 +44,7 @@ from zippo.modules.orders.application.use_cases import (
     CodRiskChecker,
     DefaultCodRiskChecker,
     OrderService,
+    ReadyOrderDispatcher,
 )
 from zippo.modules.orders.domain.models import Order, PayerMode
 from zippo.modules.orders.domain.state_machine import OrderStatus
@@ -89,6 +90,10 @@ def get_order_service(
     strike_recorder: BuyerStrikeRecorder | None = (
         strike_factory(session) if strike_factory is not None else None
     )
+    dispatcher_factory = getattr(request.app.state, "ready_order_dispatcher_factory", None)
+    ready_dispatcher: ReadyOrderDispatcher | None = (
+        dispatcher_factory(session) if dispatcher_factory is not None else None
+    )
     return OrderService(
         orders=SqlAlchemyOrderRepository(session),
         proofs=SqlAlchemyDeliveryProofRepository(session),
@@ -100,6 +105,7 @@ def get_order_service(
         cod_risk=risk_checker,
         strike_recorder=strike_recorder,
         prepay_lookup=_SqlAlchemyPrepayLookup(session),
+        ready_dispatcher=ready_dispatcher,
         clock=SystemClock(),
         ids=Uuid7Generator(),
         events=get_event_bus(request),

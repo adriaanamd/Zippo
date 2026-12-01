@@ -261,9 +261,11 @@ class SqlAlchemyDispatchOfferRepository:
         return self._to_domain(row) if row else None
 
     async def list_pending_for_rider(self, rider_id: UUID) -> list[DispatchOffer]:
+        now = datetime.now(UTC)
         stmt = select(DispatchOfferORM).where(
             DispatchOfferORM.rider_id == rider_id,
             DispatchOfferORM.status == OfferStatus.PENDING.value,
+            DispatchOfferORM.expires_at > now,
         )
         rows = (await self._session.execute(stmt)).scalars().all()
         return [self._to_domain(r) for r in rows]

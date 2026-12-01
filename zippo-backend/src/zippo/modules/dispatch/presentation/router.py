@@ -557,7 +557,43 @@ async def accept_rider_offer(
 async def decline_rider_offer(
     offer_id: UUID,
     principal: AuthPrincipal = Depends(require_roles(UserRole.RIDER)),
+    session: AsyncSession = Depends(get_db_session),
     service: DispatchService = Depends(get_dispatch_service),
-) -> dict[str, str]:
-    offer = await service.decline_offer(user_id=principal.user_id, offer_id=offer_id)
-    return {"offer_id": str(offer.id), "status": offer.status.value}
+) -> dict[str, object]:
+    from zippo.modules.dispatch.application.coordinator import (
+        candidate_fallback_riders_for_order,
+    )
+
+    existing = await service._offers.get_by_id(offer_id)
+    fallback_ids = (
+        await candidate_fallback_riders_for_order(session, service, existing.order_id)
+        if existing is not None
+        else []
+    )
+    offer = await service.decline_offer(
+        user_id=principal.user_id,
+        offer_id=offer_id,
+        fallback_rider_ids=fallback_ids,
+    )
+    cascaded = bool(fallback_ids)
+    if not cascaded:
+        order_row = await session.get(OrderORM, offer.order_id)
+        if order_row is not None and order_row.status == OrderStatus.READY.value:
+            order_row.status = OrderStatus.NEEDS_DISPATCH.value
+            session.add(
+                OrderEventORM(
+                    id=uuid7(),
+                    order_id=offer.order_id,
+                    from_status=OrderStatus.READY.value,
+                    to_status=OrderStatus.NEEDS_DISPATCH.value,
+                    actor_id=principal.user_id,
+                    reason="No remaining candidate riders after decline; escalated to ops",
+                    created_at=datetime.now(UTC),
+                )
+            )
+            await session.flush()
+    return {
+        "offer_id": str(offer.id),
+        "status": offer.status.value,
+        "cascaded": cascaded,
+    }

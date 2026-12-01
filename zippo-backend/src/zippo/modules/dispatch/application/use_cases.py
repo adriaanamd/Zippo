@@ -28,7 +28,12 @@ from zippo.modules.dispatch.domain.ports import (
     RiderShiftRepository,
     ServiceZoneRepository,
 )
-from zippo.modules.intelligence.domain.m3_optimizer import CandidateRider, TravelTimeProvider
+from zippo.modules.intelligence.domain.m3_optimizer import (
+    CandidateRider,
+    DeliveryOptimizer,
+    DeliveryQuoteRequest,
+    TravelTimeProvider,
+)
 from zippo.shared.application.events import DomainEvent
 from zippo.shared.application.ports import Clock, EventPublisher, IdGenerator
 from zippo.shared.domain.exceptions import ConflictError, ForbiddenError, NotFoundError
@@ -354,6 +359,81 @@ class DispatchService:
         )
         await self._assignments.save(new_assignment)
         return new_assignment
+
+    async def rank_candidate_riders_for_order(
+        self,
+        *,
+        order_id: UUID,
+        vendor_point: GeoPoint,
+        dropoff_point: GeoPoint,
+        window_start: datetime,
+        window_end: datetime,
+        prepay_cash_point: GeoPoint | None = None,
+        excluded_rider_ids: set[UUID] | None = None,
+    ) -> list[UUID]:
+        """Rank online verified riders via M3 VRPTW feasibility, excluding prior/blocked riders."""
+        online = await self.list_online_verified_riders()
+        prior_riders = {o.rider_id for o in await self._offers.list_for_order(order_id)}
+        blocked = (excluded_rider_ids or set()) | prior_riders
+        eligible = [r for r in online if r.rider_id not in blocked]
+        if not eligible:
+            return []
+
+        m3 = DeliveryOptimizer(self._travel_times)
+        quote = await m3.evaluate_window(
+            request=DeliveryQuoteRequest(
+                order_id=order_id,
+                vendor_point=vendor_point,
+                dropoff_point=dropoff_point,
+                prep_minutes=0,
+                window_start=window_start,
+                window_end=window_end,
+                now=self._clock.now(),
+                prepay_cash_point=prepay_cash_point,
+            ),
+            riders=eligible,
+        )
+        return [r.rider_id for r in quote.ranked_riders]
+
+    async def auto_dispatch_order(
+        self,
+        *,
+        order_id: UUID,
+        vendor_point: GeoPoint,
+        dropoff_point: GeoPoint,
+        window_start: datetime,
+        window_end: datetime,
+        prepay_cash_point: GeoPoint | None = None,
+        excluded_rider_ids: set[UUID] | None = None,
+    ) -> DispatchOffer | None:
+        """Send a dispatch offer to the best feasible rider, or return None if none qualify."""
+        if await self._assignments.get_active_for_order(order_id) is not None:
+            return None
+        now = self._clock.now()
+        existing_offers = await self._offers.list_for_order(order_id)
+        for existing in existing_offers:
+            if existing.status.value == "pending" and existing.expires_at > now:
+                return existing
+
+        ranked = await self.rank_candidate_riders_for_order(
+            order_id=order_id,
+            vendor_point=vendor_point,
+            dropoff_point=dropoff_point,
+            window_start=window_start,
+            window_end=window_end,
+            prepay_cash_point=prepay_cash_point,
+            excluded_rider_ids=excluded_rider_ids,
+        )
+        if not ranked:
+            await self._events.publish(
+                DomainEvent(
+                    event_type="dispatch.escalation_needed",
+                    aggregate_id=order_id,
+                    payload={"reason": "No feasible online rider available"},
+                )
+            )
+            return None
+        return await self.send_offer(order_id=order_id, rider_id=ranked[0])
 
     async def _require_rider_by_user(self, user_id: UUID) -> Rider:
         rider = await self._riders.get_by_user(user_id)

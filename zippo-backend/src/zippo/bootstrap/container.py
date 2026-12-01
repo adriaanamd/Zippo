@@ -100,10 +100,24 @@ def wire_modular_monolith(app: FastAPI, settings: Settings | None = None) -> Fas
             commission_bps=cfg.default_commission_bps,
         )
 
+    def build_ready_dispatcher(session: AsyncSession) -> object:
+        from zippo.modules.dispatch.application.coordinator import auto_dispatch_ready_order
+
+        dispatch_svc = build_dispatch(session)
+
+        class _Dispatcher:
+            async def dispatch_ready_order(self, order_id: object) -> None:
+                from uuid import UUID
+
+                await auto_dispatch_ready_order(session, dispatch_svc, UUID(str(order_id)))
+
+        return _Dispatcher()
+
     app.state.rider_provider_factory = build_dispatch
     app.state.zone_checker_factory = build_dispatch
     app.state.cod_risk_checker_factory = build_cash
     app.state.strike_recorder_factory = build_cash
+    app.state.ready_order_dispatcher_factory = build_ready_dispatcher
     return app
 
 

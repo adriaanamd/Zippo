@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
 import { useNotice } from "@/providers/NoticeProvider";
@@ -16,6 +16,28 @@ export function JobOfferCard({
 }) {
   const { showNotice } = useNotice();
   const [busy, setBusy] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState<number>(() =>
+    Math.max(0, Math.ceil((new Date(offer.expires_at).getTime() - Date.now()) / 1000)),
+  );
+
+  useEffect(() => {
+    const updateRemaining = () => {
+      const rem = Math.max(
+        0,
+        Math.ceil((new Date(offer.expires_at).getTime() - Date.now()) / 1000),
+      );
+      setSecondsLeft(rem);
+      return rem;
+    };
+    if (updateRemaining() === 0) return;
+    const timer = window.setInterval(() => {
+      if (updateRemaining() === 0) {
+        window.clearInterval(timer);
+        void onRefresh();
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [offer.expires_at, onRefresh]);
 
   const handleAccept = async () => {
     setBusy(true);
@@ -60,8 +82,8 @@ export function JobOfferCard({
         <span className="text-[10px] font-extrabold text-burgundy">
           Dispatch offer · {offer.order_code}
         </span>
-        <strong>
-          Expires {new Date(offer.expires_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+        <strong className={secondsLeft <= 10 ? "text-crimson" : "text-ink"}>
+          {secondsLeft > 0 ? `Expires in ${secondsLeft}s` : "Expiring…"}
         </strong>
       </div>
       <h2 className="my-5 text-[20px]">
