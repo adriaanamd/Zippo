@@ -24,8 +24,12 @@ export type RiderOfferDTO = {
   vendor_name: string;
   vendor_area: string;
   vendor_address: string;
+  vendor_lat: number | null;
+  vendor_lng: number | null;
   recipient_name: string;
   recipient_address: string;
+  recipient_lat: number | null;
+  recipient_lng: number | null;
   window_start: string | null;
   window_end: string | null;
   delivery_fee_centavos: number;
@@ -42,8 +46,12 @@ export type RiderAssignmentDTO = {
   vendor_name: string;
   vendor_area: string;
   vendor_address: string;
+  vendor_lat: number | null;
+  vendor_lng: number | null;
   recipient_name: string;
   recipient_address: string;
+  recipient_lat: number | null;
+  recipient_lng: number | null;
   window_start: string | null;
   window_end: string | null;
   delivery_fee_centavos: number;
@@ -58,8 +66,12 @@ export type RiderAvailableOrderDTO = {
   vendor_name: string;
   vendor_area: string;
   vendor_address: string;
+  vendor_lat: number | null;
+  vendor_lng: number | null;
   recipient_name: string;
   recipient_address: string;
+  recipient_lat: number | null;
+  recipient_lng: number | null;
   window_start: string | null;
   window_end: string | null;
   delivery_fee_centavos: number;
@@ -82,6 +94,11 @@ export type RiderDashboardPayload = {
   full_name: string;
   verification_status: string;
   online: boolean;
+  current_location: {
+    lat: number;
+    lng: number;
+    recorded_at: string;
+  } | null;
   jobs_today: number;
   earnings_today_centavos: number;
   cash_held_centavos: number;
@@ -100,27 +117,38 @@ export function RiderPortal() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadDashboard = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const loadDashboard = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+      setError(null);
+    }
     try {
       const data = await apiFetch<RiderDashboardPayload>("/v1/rider/dashboard");
       setDashboard(data);
     } catch (err) {
-      setError(
-        err instanceof ApiClientError && (err.status === 401 || err.status === 403)
-          ? "Sign in with a Rider account to manage shifts, offers, and COD cash."
-          : err instanceof ApiClientError
-            ? err.message
-            : "Unable to load rider dashboard.",
-      );
+      if (!silent) {
+        setError(
+          err instanceof ApiClientError && (err.status === 401 || err.status === 403)
+            ? "Sign in with a Rider account to manage shifts, offers, and COD cash."
+            : err instanceof ApiClientError
+              ? err.message
+              : "Unable to load rider dashboard.",
+        );
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     void loadDashboard();
+  }, [loadDashboard]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void loadDashboard(true);
+    }, 8000);
+    return () => window.clearInterval(id);
   }, [loadDashboard]);
 
   const toggleShift = async () => {

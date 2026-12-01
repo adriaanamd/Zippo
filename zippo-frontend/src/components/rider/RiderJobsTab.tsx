@@ -14,6 +14,7 @@ import {
 import { StatusPill } from "@/components/ui/StatusPill";
 import { JobOfferCard } from "@/components/rider/JobOfferCard";
 import { ActiveRiderJobCard } from "@/components/rider/ActiveRiderJobCard";
+import { RiderLiveMap } from "@/components/rider/RiderLiveMap";
 
 type RiderJobsTabProps = {
   dashboard: RiderDashboardPayload;
@@ -41,6 +42,7 @@ export function RiderJobsTab({ dashboard, onRefresh }: RiderJobsTabProps) {
 
   return (
     <>
+      <RiderLiveMap dashboard={dashboard} onRefresh={onRefresh} />
       {activeAssignment ? (
         <ActiveRiderJobCard assignment={activeAssignment} onRefresh={onRefresh} />
       ) : pendingOffer ? (

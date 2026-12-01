@@ -1,0 +1,244 @@
+"use client";
+
+import { useState } from "react";
+import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { useNotice } from "@/providers/NoticeProvider";
+import type { RiderDashboardPayload } from "@/components/rider/RiderPortal";
+import { buttonClass, cardHeadingClass, dataCardClass, eyebrowClass } from "@/lib/styles/primitives";
+import { DeliveryMap, type GeoMapPin, type GeoMapRoute } from "@/components/ui/DeliveryMap";
+import { StatusPill } from "@/components/ui/StatusPill";
+
+const DEFAULT_RIDER_POS = { lat: 14.835, lng: 120.283 };
+
+type RiderLiveMapProps = {
+  dashboard: RiderDashboardPayload;
+  onRefresh: () => Promise<void>;
+};
+
+export function RiderLiveMap({ dashboard, onRefresh }: RiderLiveMapProps) {
+  const { showNotice } = useNotice();
+  const [updatingLoc, setUpdatingLoc] = useState(false);
+
+  const activeAssignment = dashboard.active_assignments[0] ?? null;
+  const pendingOffer = dashboard.pending_offers[0] ?? null;
+  const focusJob = activeAssignment ?? (dashboard.online ? pendingOffer : null);
+
+  const riderPos = dashboard.current_location ?? DEFAULT_RIDER_POS;
+
+  const postLocation = async (lat: number, lng: number, successMsg?: string) => {
+    if (!dashboard.online) {
+      showNotice("Go online first to broadcast your live GPS location.");
+      return;
+    }
+    setUpdatingLoc(true);
+    try {
+      await apiFetch("/v1/rider/location", {
+        method: "POST",
+        body: JSON.stringify({ lat, lng }),
+      });
+      if (successMsg) showNotice(successMsg);
+      await onRefresh();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to update GPS location.");
+    } finally {
+      setUpdatingLoc(false);
+    }
+  };
+
+  const handleUseBrowserGps = () => {
+    if (!dashboard.online) {
+      showNotice("Go online first to share live GPS.");
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      showNotice("Browser geolocation unavailable. Click anywhere on the map to set your position.");
+      return;
+    }
+    setUpdatingLoc(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        void postLocation(pos.coords.latitude, pos.coords.longitude, "GPS location updated.");
+      },
+      () => {
+        setUpdatingLoc(false);
+        showNotice("Could not read device GPS. Click anywhere on the map to set your pin.");
+      },
+      { enableHighAccuracy: true, timeout: 8000 },
+    );
+  };
+
+  const handleAdvanceStep = () => {
+    if (!focusJob) return;
+    const isPickedUp = activeAssignment?.order_status === "picked_up";
+    const targetLat = isPickedUp ? focusJob.recipient_lat : focusJob.vendor_lat;
+    const targetLng = isPickedUp ? focusJob.recipient_lng : focusJob.vendor_lng;
+    if (targetLat == null || targetLng == null) return;
+    const nextLat = riderPos.lat + (targetLat - riderPos.lat) * 0.45;
+    const nextLng = riderPos.lng + (targetLng - riderPos.lng) * 0.45;
+    void postLocation(
+      nextLat,
+      nextLng,
+      isPickedUp ? "Moved closer to drop-off." : "Moved closer to vendor pickup.",
+    );
+  };
+
+  const pins: GeoMapPin[] = [
+    {
+      label: "YOU",
+      title: `${dashboard.full_name} (${dashboard.online ? "Online" : "Offline"})`,
+      subtitle: dashboard.current_location
+        ? "Your latest GPS ping (drag or click map to move)"
+        : "Default Olongapo center (go online & click map to ping)",
+      lat: riderPos.lat,
+      lng: riderPos.lng,
+      tone: "forest",
+      pulse: dashboard.online,
+      draggable: dashboard.online,
+      onDragEnd: (lat, lng) => {
+        void postLocation(lat, lng, "Driver pin moved.");
+      },
+    },
+  ];
+
+  const routes: GeoMapRoute[] = [];
+
+  if (focusJob) {
+    if (focusJob.vendor_lat != null && focusJob.vendor_lng != null) {
+      pins.push({
+        label: "V",
+        title: `Pickup: ${focusJob.vendor_name}`,
+        subtitle: focusJob.vendor_address || focusJob.vendor_area,
+        lat: focusJob.vendor_lat,
+        lng: focusJob.vendor_lng,
+        tone: "ochre",
+      });
+    }
+    if (focusJob.recipient_lat != null && focusJob.recipient_lng != null) {
+      pins.push({
+        label: "D",
+        title: `Drop-off: ${focusJob.recipient_name}`,
+        subtitle: focusJob.recipient_address,
+        lat: focusJob.recipient_lat,
+        lng: focusJob.recipient_lng,
+        tone: "burgundy",
+      });
+    }
+
+    const hasVendor = focusJob.vendor_lat != null && focusJob.vendor_lng != null;
+    const hasDropoff = focusJob.recipient_lat != null && focusJob.recipient_lng != null;
+    const pickedUp = activeAssignment?.order_status === "picked_up";
+
+    if (pickedUp && hasDropoff) {
+      routes.push({
+        points: [
+          [riderPos.lat, riderPos.lng],
+          [focusJob.recipient_lat!, focusJob.recipient_lng!],
+        ],
+        tone: "forest",
+        label: "En route to recipient",
+      });
+    } else if (hasVendor && hasDropoff) {
+      routes.push({
+        points: [
+          [riderPos.lat, riderPos.lng],
+          [focusJob.vendor_lat!, focusJob.vendor_lng!],
+        ],
+        tone: "forest",
+        label: "To vendor pickup",
+      });
+      routes.push({
+        points: [
+          [focusJob.vendor_lat!, focusJob.vendor_lng!],
+          [focusJob.recipient_lat!, focusJob.recipient_lng!],
+        ],
+        tone: "burgundy",
+        label: "Pickup to drop-off",
+      });
+    }
+  } else {
+    dashboard.available_orders.slice(0, 6).forEach((order, idx) => {
+      if (order.vendor_lat != null && order.vendor_lng != null) {
+        pins.push({
+          label: `V${idx + 1}`,
+          title: `${order.order_code} · ${order.vendor_name}`,
+          subtitle: `Pickup in ${order.vendor_area} → ${order.recipient_address}`,
+          lat: order.vendor_lat,
+          lng: order.vendor_lng,
+          tone: "ochre",
+        });
+      }
+      if (order.recipient_lat != null && order.recipient_lng != null) {
+        pins.push({
+          label: `D${idx + 1}`,
+          title: `${order.order_code} · Drop-off`,
+          subtitle: order.recipient_address,
+          lat: order.recipient_lat,
+          lng: order.recipient_lng,
+          tone: "burgundy",
+        });
+      }
+    });
+  }
+
+  return (
+    <section className={`${dataCardClass} my-5`}>
+      <div className={cardHeadingClass}>
+        <div>
+          <span className={eyebrowClass()}>Live driver map</span>
+          <h2 className="m-0 text-[21px]">
+            {activeAssignment
+              ? `Route for ${activeAssignment.order_code}`
+              : pendingOffer
+                ? `Offer route · ${pendingOffer.order_code}`
+                : "Your position & nearby pickups"}
+          </h2>
+        </div>
+        <StatusPill>
+          {dashboard.current_location
+            ? `${riderPos.lat.toFixed(4)}, ${riderPos.lng.toFixed(4)}`
+            : "No GPS ping yet"}
+        </StatusPill>
+      </div>
+      <DeliveryMap
+        variant="rider"
+        pins={pins}
+        routes={routes}
+        onMapClick={
+          dashboard.online
+            ? (lat, lng) => {
+                void postLocation(lat, lng, "Driver location updated from map.");
+              }
+            : undefined
+        }
+        badge={dashboard.online ? "Click map or drag YOU pin to update GPS" : "Go online to share GPS"}
+      />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[10px] text-muted">
+          {dashboard.online
+            ? "Buyers (after pickup), vendors, and dispatch see your live pin."
+            : "Switch to Online to enable live GPS pings."}
+        </span>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={buttonClass({ variant: "secondary", size: "xs" })}
+            disabled={updatingLoc || !dashboard.online}
+            onClick={handleUseBrowserGps}
+          >
+            {updatingLoc ? "Updating…" : "Use device GPS"}
+          </button>
+          {focusJob && (
+            <button
+              type="button"
+              className={buttonClass({ size: "xs" })}
+              disabled={updatingLoc || !dashboard.online}
+              onClick={handleAdvanceStep}
+            >
+              Move toward {activeAssignment?.order_status === "picked_up" ? "drop-off" : "pickup"}
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -2,6 +2,7 @@ import type { RiderDashboardPayload } from "@/components/rider/RiderPortal";
 import { peso } from "@/lib/format/currency";
 import { JobOfferCard } from "@/components/rider/JobOfferCard";
 import { ActiveRiderJobCard } from "@/components/rider/ActiveRiderJobCard";
+import { RiderLiveMap } from "@/components/rider/RiderLiveMap";
 
 type RiderHomeTabProps = {
   dashboard: RiderDashboardPayload;
@@ -39,6 +40,7 @@ export function RiderHomeTab({ dashboard, onRefresh, onOpenCash }: RiderHomeTabP
           <small className="text-[8px] text-muted">{peso(carryCap)} carry cap</small>
         </div>
       </div>
+      <RiderLiveMap dashboard={dashboard} onRefresh={onRefresh} />
       {!dashboard.online && (
         <section className="my-5 rounded-[12px] border border-dashed border-[#d4ccca] bg-white p-[26px] text-center">
           <strong>You’re currently offline</strong>
