@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import type { Gift } from "@/types/gift";
 import type { PayerOptionId } from "@/types/order";
 import { PAYER_OPTIONS } from "@/lib/constants/zippo";
 import {
@@ -21,6 +23,7 @@ import {
   fieldInputClass,
   fieldLabelClass,
   panelClass,
+  plainLinkClass,
 } from "@/lib/styles/primitives";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { OrderSummaryCard } from "@/components/ui/OrderSummaryCard";
@@ -35,10 +38,11 @@ function mapPayerMode(id: PayerOptionId): "buyer_dropoff" | "buyer_prepay" | "re
 
 export function CheckoutView() {
   const router = useRouter();
-  const { cart } = useCart();
+  const { cart, quantity, clearCart } = useCart();
   const { user } = useAuth();
   const { activeRequest, giftNote, hideSenderName, lastOrder, setLastOrder } = useGiftSession();
   const { showNotice } = useNotice();
+  const [orderedGift, setOrderedGift] = useState<Gift | null>(null);
   const [payer, setPayer] = useState<PayerOptionId>("buyer-dropoff");
   const [recipientName, setRecipientName] = useState("");
   const [recipientAddress, setRecipientAddress] = useState(
@@ -113,6 +117,10 @@ export function CheckoutView() {
     payer,
   ]);
 
+  if (submitted && lastOrder && (orderedGift ?? cart)) {
+    return <OrderConfirmation gift={(orderedGift ?? cart)!} order={lastOrder} />;
+  }
+
   if (!cart) {
     return (
       <EmptyState
@@ -123,8 +131,6 @@ export function CheckoutView() {
       />
     );
   }
-
-  if (submitted && lastOrder) return <OrderConfirmation gift={cart} order={lastOrder} />;
 
   const handleSubmit = async () => {
     if (!recipientName.trim()) {
@@ -147,7 +153,7 @@ export function CheckoutView() {
         headers: { "Idempotency-Key": idemKey },
         body: JSON.stringify({
           product_id: cart.id,
-          quantity: 1,
+          quantity: Math.max(1, quantity),
           payer_mode: mapPayerMode(payer),
           delivery_fee_centavos: quote?.delivery_fee_centavos ?? 6000,
           window_start: activeRequest.windowStartIso,
@@ -164,7 +170,9 @@ export function CheckoutView() {
           recipient_accepted_cod: payer === "recipient" ? recipientAcceptedCod : false,
         }),
       });
+      setOrderedGift(cart);
       setLastOrder(order);
+      clearCart();
       setSubmitted(true);
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 401) {
@@ -193,6 +201,24 @@ export function CheckoutView() {
       </div>
       <div className="grid grid-cols-[1fr_330px] items-start gap-[25px] max-mobile:grid-cols-1">
         <section className={panelClass}>
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-line bg-warm px-4 py-3 text-[11px]">
+            <div>
+              <span className="font-extrabold uppercase tracking-[0.08em] text-burgundy">
+                {cart.shop}
+              </span>
+              <p className="mt-0.5 text-[13px] font-semibold text-ink">
+                {cart.name} {quantity > 1 ? `×${quantity}` : ""}
+              </p>
+            </div>
+            <div className="flex items-center gap-4">
+              <Link href={`/app/gifts/${cart.id}`} className={`${plainLinkClass} py-0 text-[11px]`}>
+                View gift
+              </Link>
+              <Link href="/cart" className={`${plainLinkClass} py-0 text-[11px]`}>
+                Edit cart
+              </Link>
+            </div>
+          </div>
           <h2 className="mb-[7px] text-[23px]">Who will pay the rider?</h2>
           <div className="grid gap-[9px]">
             {PAYER_OPTIONS.map((option) => (
@@ -281,6 +307,7 @@ export function CheckoutView() {
         </section>
         <OrderSummaryCard
           gift={cart}
+          quantity={quantity}
           deliveryFee={quote ? Math.round(quote.delivery_fee_centavos / 100) : undefined}
           serviceFee={quote ? Math.round(quote.service_fee_centavos / 100) : undefined}
           prepayFee={payer === "prepay" ? 35 : 0}
