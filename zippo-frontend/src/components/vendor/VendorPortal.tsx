@@ -27,6 +27,13 @@ import { VendorSettingsTab } from "@/components/vendor/VendorSettingsTab";
 import { VendorShopSetup } from "@/components/vendor/VendorShopSetup";
 import { VendorTrackingMap } from "@/components/vendor/VendorTrackingMap";
 
+export type VendorHoursDTO = {
+  weekday: number;
+  open_time: string;
+  close_time: string;
+  is_closed: boolean;
+};
+
 export type VendorProfileDTO = {
   id: string;
   shop_name: string;
@@ -37,8 +44,11 @@ export type VendorProfileDTO = {
   lng: number;
   hourly_capacity: number;
   is_local: boolean;
+  is_open: boolean;
+  logo_url: string | null;
   approval_status: string;
   reliability_score: number;
+  hours: VendorHoursDTO[];
 };
 
 export type VendorDocumentDTO = {
@@ -69,8 +79,8 @@ export type VendorPayoutSummaryDTO = {
 export function VendorPortal() {
   const router = useRouter();
   const [tab, setTab] = useState("Overview");
-  const [storeOpen, setStoreOpen] = useState(true);
   const [vendor, setVendor] = useState<VendorProfileDTO | null>(null);
+  const [togglingStore, setTogglingStore] = useState(false);
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [products, setProducts] = useState<BackendProduct[]>([]);
   const [documents, setDocuments] = useState<VendorDocumentDTO[]>([]);
@@ -149,6 +159,20 @@ export function VendorPortal() {
     await loadVendorData();
   };
 
+  const handleToggleStore = async () => {
+    if (!vendor || togglingStore) return;
+    setTogglingStore(true);
+    try {
+      const updated = await apiFetch<VendorProfileDTO>("/v1/vendor/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ is_open: !vendor.is_open }),
+      });
+      setVendor(updated);
+    } finally {
+      setTogglingStore(false);
+    }
+  };
+
   if (loading && !vendor && !needsShopSetup) {
     return (
       <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
@@ -216,14 +240,15 @@ export function VendorPortal() {
         </div>
         <button
           className={`flex items-center gap-[7px] rounded-full border px-3.5 py-2.5 text-[10px] font-bold max-mobile:mt-2.5 ${
-            storeOpen
+            vendor.is_open
               ? "border-[#c7dfd0] bg-[#eff8f2] text-forest"
               : "border-[#ddd] bg-[#f2f2f2] text-[#6d6d6d]"
           }`}
-          onClick={() => setStoreOpen(!storeOpen)}
+          disabled={togglingStore}
+          onClick={() => void handleToggleStore()}
         >
-          <i className={`h-2 w-2 rounded-full ${storeOpen ? "bg-forest" : "bg-[#888]"}`} />{" "}
-          {storeOpen ? "Store open" : "Store paused"}
+          <i className={`h-2 w-2 rounded-full ${vendor.is_open ? "bg-forest" : "bg-[#888]"}`} />{" "}
+          {vendor.is_open ? "Store open" : "Store paused"}
         </button>
       </div>
       {tab === "Overview" && (
@@ -250,8 +275,8 @@ export function VendorPortal() {
         <VendorStoreTab
           vendor={vendor}
           documents={documents}
-          storeOpen={storeOpen}
-          onToggleStore={() => setStoreOpen(!storeOpen)}
+          storeOpen={vendor.is_open}
+          onToggleStore={() => void handleToggleStore()}
           onSaved={loadVendorData}
         />
       )}

@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { ApiClientError, apiFetch, resolveMediaUrl } from "@/lib/api/client";
 import { useNotice } from "@/providers/NoticeProvider";
-import type { VendorDocumentDTO, VendorProfileDTO } from "@/components/vendor/VendorPortal";
+import type {
+  VendorDocumentDTO,
+  VendorHoursDTO,
+  VendorProfileDTO,
+} from "@/components/vendor/VendorPortal";
 import {
   buttonClass,
   dataCardClass,
@@ -15,6 +19,16 @@ import {
 } from "@/lib/styles/primitives";
 import { CheckIcon } from "@/components/icons/CheckIcon";
 import { DeliveryMap } from "@/components/ui/DeliveryMap";
+
+const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function buildInitialHours(hours: VendorHoursDTO[]): VendorHoursDTO[] {
+  const byDay = new Map(hours.map((h) => [h.weekday, h]));
+  return WEEKDAY_NAMES.map((_, idx) => {
+    const existing = byDay.get(idx);
+    return existing ?? { weekday: idx, open_time: "08:00", close_time: "20:00", is_closed: false };
+  });
+}
 
 type VendorStoreTabProps = {
   vendor: VendorProfileDTO;
@@ -39,6 +53,9 @@ export function VendorStoreTab({
   const [hourlyCapacity, setHourlyCapacity] = useState(vendor.hourly_capacity);
   const [lat, setLat] = useState(vendor.lat);
   const [lng, setLng] = useState(vendor.lng);
+  const [hours, setHours] = useState<VendorHoursDTO[]>(() => buildInitialHours(vendor.hours ?? []));
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [savingHours, setSavingHours] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const handleSave = async () => {
@@ -62,6 +79,39 @@ export function VendorStoreTab({
       showNotice(err instanceof ApiClientError ? err.message : "Failed to save store profile.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleLogoUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      await apiFetch("/v1/vendor/logo/upload", { method: "POST", body: form });
+      showNotice("Shop logo updated.");
+      await onSaved();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to upload logo.");
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleSaveHours = async () => {
+    setSavingHours(true);
+    try {
+      await apiFetch("/v1/vendor/hours", {
+        method: "PUT",
+        body: JSON.stringify({ hours }),
+      });
+      showNotice("Operating hours saved.");
+      await onSaved();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to save hours.");
+    } finally {
+      setSavingHours(false);
     }
   };
 
@@ -155,6 +205,84 @@ export function VendorStoreTab({
           onClick={() => void handleSave()}
         >
           {saving ? "Saving…" : "Save store profile"}
+        </button>
+        <hr className="my-[22px] border-0 border-t border-line" />
+        <span className={eyebrowClass()}>Shop logo</span>
+        <div className="mt-2 flex items-center gap-4">
+          {vendor.logo_url ? (
+            <img
+              src={resolveMediaUrl(vendor.logo_url) ?? vendor.logo_url}
+              alt={`${vendor.shop_name} logo`}
+              className="h-14 w-14 rounded-[10px] border border-line object-cover"
+            />
+          ) : (
+            <span className="grid h-14 w-14 place-items-center rounded-[10px] border border-dashed border-line bg-warm text-[9px] text-muted">
+              No logo
+            </span>
+          )}
+          <label className="text-[9px] text-muted">
+            Upload shop logo (JPG, PNG, WebP)
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              disabled={uploadingLogo}
+              onChange={(e) => void handleLogoUpload(e)}
+              className="mt-1 block w-full text-[9px] text-muted file:mr-2 file:rounded-[6px] file:border file:border-line file:bg-white file:px-2 file:py-1 file:text-[9px] file:font-bold"
+            />
+          </label>
+        </div>
+        <hr className="my-[22px] border-0 border-t border-line" />
+        <span className={eyebrowClass()}>Weekly operating hours</span>
+        <div className="mt-2 space-y-2">
+          {hours.map((entry, idx) => (
+            <div
+              key={entry.weekday}
+              className="grid grid-cols-[50px_1fr_1fr_80px] items-center gap-2 text-[9px]"
+            >
+              <strong>{WEEKDAY_NAMES[entry.weekday]}</strong>
+              <input
+                type="time"
+                className={fieldInputClass}
+                disabled={entry.is_closed}
+                value={entry.open_time}
+                onChange={(e) =>
+                  setHours((prev) =>
+                    prev.map((h, i) => (i === idx ? { ...h, open_time: e.target.value } : h)),
+                  )
+                }
+              />
+              <input
+                type="time"
+                className={fieldInputClass}
+                disabled={entry.is_closed}
+                value={entry.close_time}
+                onChange={(e) =>
+                  setHours((prev) =>
+                    prev.map((h, i) => (i === idx ? { ...h, close_time: e.target.value } : h)),
+                  )
+                }
+              />
+              <label className="flex items-center gap-1.5 text-[9px] text-muted">
+                <input
+                  type="checkbox"
+                  checked={entry.is_closed}
+                  onChange={(e) =>
+                    setHours((prev) =>
+                      prev.map((h, i) => (i === idx ? { ...h, is_closed: e.target.checked } : h)),
+                    )
+                  }
+                />
+                Closed
+              </label>
+            </div>
+          ))}
+        </div>
+        <button
+          className={buttonClass({ variant: "secondary", className: "mt-4" })}
+          disabled={savingHours}
+          onClick={() => void handleSaveHours()}
+        >
+          {savingHours ? "Saving hours…" : "Save operating hours"}
         </button>
       </section>
       <aside className={dataCardClass}>

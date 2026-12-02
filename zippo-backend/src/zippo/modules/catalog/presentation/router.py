@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import time
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
@@ -10,7 +11,13 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.catalog.application.use_cases import CatalogService
-from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor, VendorMember
+from zippo.modules.catalog.domain.models import (
+    Product,
+    ProductTier,
+    Vendor,
+    VendorHours,
+    VendorMember,
+)
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorDocumentRepository,
@@ -30,6 +37,7 @@ from zippo.shared.domain.value_objects import GeoPoint, uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo.shared.infrastructure.uploads import (
     DOCUMENT_TYPES,
+    PROOF_IMAGE_TYPES,
     resolve_uploaded_file,
     save_uploaded_file,
 )
@@ -70,6 +78,19 @@ class VendorUpdateRequest(BaseModel):
     lat: float | None = None
     lng: float | None = None
     hourly_capacity: int | None = Field(default=None, gt=0)
+    is_open: bool | None = None
+    logo_url: str | None = None
+
+
+class VendorHoursDTO(BaseModel):
+    weekday: int = Field(ge=0, le=6)
+    open_time: str = "08:00"
+    close_time: str = "20:00"
+    is_closed: bool = False
+
+
+class VendorHoursUpdateRequest(BaseModel):
+    hours: list[VendorHoursDTO]
 
 
 class VendorResponse(BaseModel):
@@ -82,8 +103,11 @@ class VendorResponse(BaseModel):
     lng: float
     hourly_capacity: int
     is_local: bool
+    is_open: bool = True
+    logo_url: str | None = None
     approval_status: str
     reliability_score: float
+    hours: list[VendorHoursDTO] = []
 
 
 class VendorDocumentRequest(BaseModel):
@@ -163,8 +187,19 @@ def _vendor_to_resp(v: Vendor) -> VendorResponse:
         lng=v.point.lng,
         hourly_capacity=v.hourly_capacity,
         is_local=v.is_local,
+        is_open=v.is_open,
+        logo_url=v.logo_url,
         approval_status=v.approval_status.value,
         reliability_score=v.reliability_score,
+        hours=[
+            VendorHoursDTO(
+                weekday=h.weekday,
+                open_time=h.open_time.strftime("%H:%M"),
+                close_time=h.close_time.strftime("%H:%M"),
+                is_closed=h.is_closed,
+            )
+            for h in sorted(v.hours, key=lambda item: item.weekday)
+        ],
     )
 
 
@@ -286,7 +321,12 @@ async def register_vendor_profile(
 async def update_my_vendor_profile(
     payload: VendorUpdateRequest,
     principal: AuthPrincipal = Depends(
-        require_roles(UserRole.VENDOR_OWNER, UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)
+        require_roles(
+            UserRole.VENDOR_OWNER,
+            UserRole.VENDOR_STAFF,
+            UserRole.OPS_ADMIN,
+            UserRole.SUPER_ADMIN,
+        )
     ),
     service: CatalogService = Depends(get_catalog_service),
 ) -> VendorResponse:
@@ -303,8 +343,91 @@ async def update_my_vendor_profile(
         vendor.point = GeoPoint(lat=payload.lat, lng=payload.lng)
     if payload.hourly_capacity is not None:
         vendor.hourly_capacity = payload.hourly_capacity
+    if payload.is_open is not None:
+        vendor.is_open = payload.is_open
+    if payload.logo_url is not None:
+        vendor.logo_url = payload.logo_url.strip() or None
     await service._vendors.save(vendor)
     return _vendor_to_resp(vendor)
+
+
+@router.post("/vendor/logo/upload", response_model=VendorResponse)
+async def upload_vendor_logo(
+    request: Request,
+    file: UploadFile = File(...),
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> VendorResponse:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    logo_url = await save_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="vendor-logos",
+        prefix=str(vendor.id),
+        file=file,
+        allowed_types=PROOF_IMAGE_TYPES,
+    )
+    vendor.logo_url = logo_url
+    await service._vendors.save(vendor)
+    return _vendor_to_resp(vendor)
+
+
+@router.get("/uploads/vendor-logos/{filename}")
+async def get_vendor_logo_file(filename: str, request: Request) -> FileResponse:
+    path, media_type = resolve_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="vendor-logos",
+        filename=filename,
+    )
+    return FileResponse(path, media_type=media_type)
+
+
+@router.get("/vendor/hours", response_model=list[VendorHoursDTO])
+async def get_vendor_hours(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[VendorHoursDTO]:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    return [
+        VendorHoursDTO(
+            weekday=h.weekday,
+            open_time=h.open_time.strftime("%H:%M"),
+            close_time=h.close_time.strftime("%H:%M"),
+            is_closed=h.is_closed,
+        )
+        for h in sorted(vendor.hours, key=lambda item: item.weekday)
+    ]
+
+
+@router.put("/vendor/hours", response_model=list[VendorHoursDTO])
+async def update_vendor_hours(
+    payload: VendorHoursUpdateRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[VendorHoursDTO]:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    parsed: list[VendorHours] = []
+    for item in payload.hours:
+        open_h, open_m = (int(x) for x in item.open_time.split(":")[:2])
+        close_h, close_m = (int(x) for x in item.close_time.split(":")[:2])
+        parsed.append(
+            VendorHours(
+                weekday=item.weekday,
+                open_time=time(open_h, open_m),
+                close_time=time(close_h, close_m),
+                is_closed=item.is_closed,
+            )
+        )
+    vendor.hours = parsed
+    await service._vendors.save(vendor)
+    return [
+        VendorHoursDTO(
+            weekday=h.weekday,
+            open_time=h.open_time.strftime("%H:%M"),
+            close_time=h.close_time.strftime("%H:%M"),
+            is_closed=h.is_closed,
+        )
+        for h in sorted(vendor.hours, key=lambda item: item.weekday)
+    ]
 
 
 @router.get("/vendor/documents")
