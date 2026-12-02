@@ -46,6 +46,8 @@ export function AdminOrdersTab({
   const [query, setQuery] = useState("");
   const [note, setNote] = useState("");
   const [savingNote, setSavingNote] = useState(false);
+  const [actionReason, setActionReason] = useState("");
+  const [busyAction, setBusyAction] = useState<"cancel" | "strike" | null>(null);
 
   const filtered = orders.filter((item) => {
     if (!matchesFilter(item.status, filter)) return false;
@@ -76,6 +78,30 @@ export function AdminOrdersTab({
       showNotice(err instanceof ApiClientError ? err.message : "Failed to save note.");
     } finally {
       setSavingNote(false);
+    }
+  };
+
+  const handleOrderAction = async (action: "cancel" | "strike") => {
+    if (!order || !actionReason.trim()) return;
+    setBusyAction(action);
+    try {
+      await apiFetch(`/v1/admin/orders/${order.id}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({ reason: actionReason.trim() }),
+      });
+      setActionReason("");
+      showNotice(action === "cancel" ? "Order cancelled." : "COD strike recorded.");
+      await onRefresh();
+    } catch (err) {
+      showNotice(
+        err instanceof ApiClientError
+          ? err.message
+          : action === "cancel"
+            ? "Unable to cancel order."
+            : "Unable to record COD strike.",
+      );
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -171,6 +197,12 @@ export function AdminOrdersTab({
               onChange={(e) => setNote(e.target.value)}
               placeholder="Write support note to append…"
             />
+            <input
+              className={`${fieldInputClass} mt-2`}
+              value={actionReason}
+              onChange={(e) => setActionReason(e.target.value)}
+              placeholder="Reason for cancellation or COD strike…"
+            />
           </div>
           <div className={drawerActionsClass}>
             <button
@@ -186,6 +218,24 @@ export function AdminOrdersTab({
             >
               {savingNote ? "Saving…" : "Add support note"}
             </button>
+            {["draft", "pending_confirmation", "awaiting_vendor", "accepted", "preparing", "ready", "rider_assigned", "needs_dispatch", "failed_delivery"].includes(order.status) && (
+              <button
+                className={buttonClass({ variant: "secondary" })}
+                disabled={busyAction !== null || !actionReason.trim()}
+                onClick={() => void handleOrderAction("cancel")}
+              >
+                {busyAction === "cancel" ? "Cancelling…" : "Cancel order"}
+              </button>
+            )}
+            {order.payer_mode !== "buyer_prepay" && (
+              <button
+                className={buttonClass({ variant: "secondary" })}
+                disabled={busyAction !== null || !actionReason.trim()}
+                onClick={() => void handleOrderAction("strike")}
+              >
+                {busyAction === "strike" ? "Recording…" : "Record COD strike"}
+              </button>
+            )}
           </div>
         </div>
       )}
