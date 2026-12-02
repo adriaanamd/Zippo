@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { BackendOrder } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
 import { useNotice } from "@/providers/NoticeProvider";
@@ -11,6 +11,7 @@ import {
   dataCardClass,
   eyebrowClass,
   fieldInputClass,
+  rowActionClass,
   tableRowClass,
 } from "@/lib/styles/primitives";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -21,6 +22,32 @@ type VendorOrderInboxProps = {
 };
 
 const REJECT_REASONS = ["Out of ingredients", "Kitchen at full capacity", "Closing soon"];
+
+function playOrderAlertChime() {
+  if (typeof window === "undefined") return;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) return;
+  try {
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    [660, 880].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.08, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.16);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.17);
+    });
+  } catch {
+    // ignore autoplay restriction before first user gesture
+  }
+}
 
 function formatCountdown(deadlineIso: string | null | undefined, nowMs: number): string | null {
   if (!deadlineIso) return null;
@@ -35,9 +62,24 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [soundEnabled, setSoundEnabled] = useState(true);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const seenAwaitingRef = useRef<Set<string> | null>(null);
   const awaiting = orders.filter((o) => o.status === "awaiting_vendor");
   const featured = awaiting[0] ?? null;
+
+  useEffect(() => {
+    const ids = new Set(awaiting.map((o) => o.id));
+    if (seenAwaitingRef.current === null) {
+      seenAwaitingRef.current = ids;
+      return;
+    }
+    const hasNew = awaiting.some((o) => !seenAwaitingRef.current?.has(o.id));
+    seenAwaitingRef.current = ids;
+    if (hasNew && soundEnabled) {
+      playOrderAlertChime();
+    }
+  }, [awaiting, soundEnabled]);
 
   useEffect(() => {
     if (awaiting.length === 0) return;
@@ -68,7 +110,16 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
           <span className={eyebrowClass()}>Order inbox</span>
           <h2 className="m-0 text-[23px]">Needs action</h2>
         </div>
-        <span className={countBadgeClass}>{awaiting.length}</span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className={rowActionClass}
+            onClick={() => setSoundEnabled((prev) => !prev)}
+          >
+            {soundEnabled ? "Sound on" : "Muted"}
+          </button>
+          <span className={countBadgeClass}>{awaiting.length}</span>
+        </div>
       </div>
       {featured ? (
         <div className="rounded-[10px] border border-[#eddfdc] bg-warm p-4">

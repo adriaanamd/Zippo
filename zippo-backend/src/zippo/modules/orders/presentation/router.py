@@ -39,6 +39,14 @@ from zippo.modules.identity.presentation.dependencies import (
     get_event_bus,
     require_roles,
 )
+from zippo.modules.notifications.application import NotificationService
+from zippo.modules.notifications.domain import NotificationChannel
+from zippo.modules.notifications.infrastructure import (
+    NotificationORM,
+    PostgresJobQueueAdapter,
+    SqlAlchemyNotificationRepository,
+    StubNotificationSender,
+)
 from zippo.modules.orders.application.use_cases import (
     BuyerStrikeRecorder,
     CodRiskChecker,
@@ -76,6 +84,49 @@ class _SqlAlchemyPrepayLookup:
         return row is not None
 
 
+class _NotificationVendorAlerts:
+    def __init__(self, session: AsyncSession, sender: StubNotificationSender) -> None:
+        self._repo = SqlAlchemyNotificationRepository(session)
+        self._svc = NotificationService(
+            repo=self._repo,
+            sender=sender,
+            jobs=PostgresJobQueueAdapter(session),
+            clock=SystemClock(),
+            ids=Uuid7Generator(),
+        )
+
+    async def send_new_order_alert(self, *, vendor_owner_id: UUID, order_id: UUID) -> None:
+        if await self._repo.is_opted_out(user_id=vendor_owner_id, purpose="vendor_new_order"):
+            return
+        await self._svc.send_vendor_order_alert_with_escalation(
+            vendor_owner_id=vendor_owner_id,
+            order_id=order_id,
+        )
+
+    async def send_delay_alert(
+        self,
+        *,
+        buyer_id: UUID,
+        order_id: UUID,
+        order_code: str,
+        delay_minutes: int,
+        reason: str,
+        late_risk: bool,
+    ) -> None:
+        await self._svc.send_transactional(
+            user_id=buyer_id,
+            channel=NotificationChannel.PUSH,
+            template="order.vendor_delayed",
+            payload={
+                "order_id": str(order_id),
+                "order_code": order_code,
+                "delay_minutes": delay_minutes,
+                "reason": reason,
+                "late_risk": late_risk,
+            },
+        )
+
+
 def get_order_service(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
@@ -94,6 +145,7 @@ def get_order_service(
     ready_dispatcher: ReadyOrderDispatcher | None = (
         dispatcher_factory(session) if dispatcher_factory is not None else None
     )
+    sender = getattr(request.app.state, "notification_sender", None) or StubNotificationSender()
     return OrderService(
         orders=SqlAlchemyOrderRepository(session),
         proofs=SqlAlchemyDeliveryProofRepository(session),
@@ -106,6 +158,7 @@ def get_order_service(
         strike_recorder=strike_recorder,
         prepay_lookup=_SqlAlchemyPrepayLookup(session),
         ready_dispatcher=ready_dispatcher,
+        vendor_alerts=_NotificationVendorAlerts(session, sender),
         clock=SystemClock(),
         ids=Uuid7Generator(),
         events=get_event_bus(request),
@@ -482,6 +535,39 @@ async def track_order_sse(
         yield f"event: order_status\ndata: {json.dumps(snapshot)}\n\n"
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.get("/vendor/alerts")
+async def list_vendor_alerts(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    session: AsyncSession = Depends(get_db_session),
+) -> list[dict[str, object]]:
+    vendor = await SqlAlchemyVendorRepository(session).get_by_owner(principal.user_id)
+    if vendor is None:
+        return []
+    rows = (
+        (
+            await session.execute(
+                select(NotificationORM)
+                .where(NotificationORM.user_id.in_([principal.user_id, vendor.owner_user_id]))
+                .order_by(NotificationORM.created_at.desc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": str(r.id),
+            "channel": r.channel,
+            "template": r.template,
+            "status": r.status,
+            "payload": r.payload,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
 
 
 @router.get("/vendor/orders", response_model=list[OrderResponse])

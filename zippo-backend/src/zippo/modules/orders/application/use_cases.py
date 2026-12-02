@@ -51,6 +51,23 @@ class ReadyOrderDispatcher(Protocol):
     async def dispatch_ready_order(self, order_id: UUID) -> None: ...
 
 
+class VendorAlertPort(Protocol):
+    """Outbound port sending vendor new-order escalation and buyer delay alerts."""
+
+    async def send_new_order_alert(self, *, vendor_owner_id: UUID, order_id: UUID) -> None: ...
+
+    async def send_delay_alert(
+        self,
+        *,
+        buyer_id: UUID,
+        order_id: UUID,
+        order_code: str,
+        delay_minutes: int,
+        reason: str,
+        late_risk: bool,
+    ) -> None: ...
+
+
 class DefaultCodRiskChecker:
     """Default permissive COD checker capped at PHP 1,500 when no strike repo is wired."""
 
@@ -84,6 +101,7 @@ class OrderService:
         strike_recorder: BuyerStrikeRecorder | None = None,
         prepay_lookup: PrepayCashLookup | None = None,
         ready_dispatcher: ReadyOrderDispatcher | None = None,
+        vendor_alerts: VendorAlertPort | None = None,
         service_fee_centavos: int = 1500,
         prepay_fee_centavos: int = 3500,
         vendor_accept_timeout_seconds: int = 300,
@@ -99,6 +117,7 @@ class OrderService:
         self._strike_recorder = strike_recorder
         self._prepay_lookup = prepay_lookup
         self._ready_dispatcher = ready_dispatcher
+        self._vendor_alerts = vendor_alerts
         self._clock = clock
         self._ids = ids
         self._events = events
@@ -254,6 +273,11 @@ class OrderService:
                 },
             )
         )
+        if self._vendor_alerts is not None:
+            await self._vendor_alerts.send_new_order_alert(
+                vendor_owner_id=vendor.owner_user_id,
+                order_id=order.id,
+            )
         return order
 
     async def vendor_transition(
@@ -355,6 +379,15 @@ class OrderService:
                 },
             )
         )
+        if self._vendor_alerts is not None:
+            await self._vendor_alerts.send_delay_alert(
+                buyer_id=order.buyer_id,
+                order_id=order.id,
+                order_code=order.order_code,
+                delay_minutes=delay_minutes,
+                reason=cleaned_reason,
+                late_risk=late_risk,
+            )
         return order, late_risk
 
     async def rider_pickup(self, *, rider_user_id: UUID, order_id: UUID) -> Order:
