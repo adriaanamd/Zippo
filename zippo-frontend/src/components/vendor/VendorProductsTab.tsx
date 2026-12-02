@@ -24,12 +24,17 @@ type VendorProductsTabProps = {
 };
 
 const TIER_OPTIONS = ["budget", "standard", "premium"] as const;
+const CSV_TEMPLATE =
+  "name,category,price_php,lead_time_minutes,stock_qty,tier,is_food,allergen_info,occasion_tags,recipient_tags,style_tags,description\n" +
+  'Ube Bento Cake,Cakes,450,90,8,standard,true,"Contains wheat, dairy, eggs",Birthday|Anniversary,Close friend|Partner,sweet|artisan,Mini ube chiffon bento cake\n';
 
 export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProps) {
   const { showNotice } = useNotice();
   const [filter, setFilter] = useState<"active" | "out" | "archived">("active");
   const [editingProduct, setEditingProduct] = useState<BackendProduct | null>(null);
   const [creating, setCreating] = useState(false);
+  const [importingCsv, setImportingCsv] = useState(false);
+  const [csvText, setCsvText] = useState("");
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -127,6 +132,45 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
     }
   };
 
+  const handleDownloadCsvTemplate = () => {
+    const blob = new Blob([CSV_TEMPLATE], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "zippo-products-template.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleCsvFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    setCsvText(text);
+  };
+
+  const handleImportCsv = async () => {
+    if (!csvText.trim()) {
+      showNotice("Select a CSV file or paste CSV rows first.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await apiFetch<{ imported_count: number }>("/v1/vendor/products/import", {
+        method: "POST",
+        body: JSON.stringify({ csv_text: csvText }),
+      });
+      showNotice(`Imported ${res.imported_count} product(s).`);
+      setCsvText("");
+      setImportingCsv(false);
+      await onRefresh();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "CSV import failed.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleSave = async () => {
     setSaving(true);
     const parsedStyleTags = styleTagsText
@@ -208,9 +252,22 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
             Archived ({archivedItems.length})
           </button>
         </div>
-        <button className={buttonClass()} onClick={openCreate}>
-          Add product
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            className={buttonClass({ variant: "secondary" })}
+            type="button"
+            onClick={() => {
+              setCreating(false);
+              setEditingProduct(null);
+              setImportingCsv(true);
+            }}
+          >
+            Import CSV
+          </button>
+          <button className={buttonClass()} onClick={openCreate}>
+            Add product
+          </button>
+        </div>
       </div>
       {shown.length === 0 ? (
         <p className="rounded-[11px] border border-line bg-white p-6 text-center text-[11px] text-muted">
@@ -252,6 +309,59 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
               </button>
             </article>
           ))}
+        </div>
+      )}
+      {importingCsv && (
+        <div className={drawerClass}>
+          <div className="relative z-[1]">
+            <span className={eyebrowClass()}>Bulk catalog import</span>
+            <h2 className="font-serif text-[30px] font-normal">Import products via CSV</h2>
+            <p className="mb-3 text-[10px] text-muted">
+              Required columns: name, category, price_php, lead_time_minutes, stock_qty. Food items
+              must include allergen_info.
+            </p>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={buttonClass({ variant: "secondary", size: "compact" })}
+                onClick={handleDownloadCsvTemplate}
+              >
+                Download CSV template
+              </button>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => void handleCsvFileChange(e)}
+                className="text-[9px] text-muted file:mr-2 file:rounded-[6px] file:border file:border-line file:bg-white file:px-2 file:py-1 file:text-[9px] file:font-bold"
+              />
+            </div>
+            <label className={fieldLabelClass}>
+              CSV contents
+              <textarea
+                className={`${fieldInputClass} min-h-[140px] font-mono text-[10px]`}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+                placeholder={CSV_TEMPLATE}
+              />
+            </label>
+          </div>
+          <div className={drawerActionsClass}>
+            <button
+              className={buttonClass({ variant: "secondary" })}
+              type="button"
+              onClick={() => setImportingCsv(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className={buttonClass()}
+              type="button"
+              disabled={saving}
+              onClick={() => void handleImportCsv()}
+            >
+              {saving ? "Importing…" : "Import products"}
+            </button>
+          </div>
         </div>
       )}
       {(creating || editingProduct) && (
