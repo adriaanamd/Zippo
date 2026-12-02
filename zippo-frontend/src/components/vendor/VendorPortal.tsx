@@ -24,6 +24,7 @@ import { VendorStoreTab } from "@/components/vendor/VendorStoreTab";
 import { VendorPayoutsTab } from "@/components/vendor/VendorPayoutsTab";
 import { VendorOnboardingTab } from "@/components/vendor/VendorOnboardingTab";
 import { VendorSettingsTab } from "@/components/vendor/VendorSettingsTab";
+import { VendorShopSetup } from "@/components/vendor/VendorShopSetup";
 import { VendorTrackingMap } from "@/components/vendor/VendorTrackingMap";
 
 export type VendorProfileDTO = {
@@ -75,6 +76,7 @@ export function VendorPortal() {
   const [documents, setDocuments] = useState<VendorDocumentDTO[]>([]);
   const [payoutSummary, setPayoutSummary] = useState<VendorPayoutSummaryDTO | null>(null);
   const [me, setMe] = useState<ApiUser | null>(null);
+  const [needsShopSetup, setNeedsShopSetup] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -84,22 +86,37 @@ export function VendorPortal() {
       setError(null);
     }
     try {
-      const [profileRes, ordersRes, productsRes, docsRes, payoutsRes, meRes] = await Promise.all([
-        apiFetch<VendorProfileDTO>("/v1/vendor/profile"),
-        apiFetch<BackendOrder[]>("/v1/vendor/orders"),
-        apiFetch<BackendProduct[]>("/v1/vendor/products"),
-        apiFetch<VendorDocumentDTO[]>("/v1/vendor/documents"),
-        apiFetch<VendorPayoutSummaryDTO>("/v1/vendor/payouts/summary"),
-        apiFetch<ApiUser>("/v1/me"),
-      ]);
-      setVendor(profileRes);
-      setOrders(ordersRes);
-      setProducts(productsRes);
-      setDocuments(docsRes);
-      setPayoutSummary(payoutsRes);
+      const meRes = await apiFetch<ApiUser>("/v1/me");
       setMe(meRes);
+      try {
+        const [profileRes, ordersRes, productsRes, docsRes, payoutsRes] = await Promise.all([
+          apiFetch<VendorProfileDTO>("/v1/vendor/profile"),
+          apiFetch<BackendOrder[]>("/v1/vendor/orders"),
+          apiFetch<BackendProduct[]>("/v1/vendor/products"),
+          apiFetch<VendorDocumentDTO[]>("/v1/vendor/documents"),
+          apiFetch<VendorPayoutSummaryDTO>("/v1/vendor/payouts/summary"),
+        ]);
+        setVendor(profileRes);
+        setOrders(ordersRes);
+        setProducts(productsRes);
+        setDocuments(docsRes);
+        setPayoutSummary(payoutsRes);
+        setNeedsShopSetup(false);
+      } catch (profileErr) {
+        if (
+          profileErr instanceof ApiClientError &&
+          profileErr.status === 403 &&
+          meRes.roles.includes("vendor_owner")
+        ) {
+          setVendor(null);
+          setNeedsShopSetup(true);
+        } else {
+          throw profileErr;
+        }
+      }
     } catch (err) {
       if (!silent) {
+        setNeedsShopSetup(false);
         setError(
           err instanceof ApiClientError && (err.status === 401 || err.status === 403)
             ? "Sign in with a Vendor account to manage your shop, products, and orders."
@@ -132,10 +149,18 @@ export function VendorPortal() {
     await loadVendorData();
   };
 
-  if (loading && !vendor) {
+  if (loading && !vendor && !needsShopSetup) {
     return (
       <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
         <p className="text-[12px] text-muted">Loading vendor workspace…</p>
+      </PortalShell>
+    );
+  }
+
+  if (needsShopSetup && me) {
+    return (
+      <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active="Onboarding" onNav={setTab}>
+        <VendorShopSetup onCreated={loadVendorData} />
       </PortalShell>
     );
   }

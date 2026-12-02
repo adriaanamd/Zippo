@@ -21,9 +21,10 @@ import { DemoAccountSelector } from "@/components/auth/DemoAccountSelector";
 
 export function AuthFormPanel() {
   const router = useRouter();
-  const { signIn, registerBuyer, registerRider, demoLogin, requestPhoneOtp } = useAuth();
+  const { signIn, registerBuyer, registerVendor, registerRider, demoLogin, requestPhoneOtp } =
+    useAuth();
   const [mode, setMode] = useState<AuthMode>("signin");
-  const [accountType, setAccountType] = useState<"buyer" | "rider">("buyer");
+  const [accountType, setAccountType] = useState<"buyer" | "vendor" | "rider">("buyer");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -42,7 +43,9 @@ export function AuthFormPanel() {
       if (mode === "forgot") {
         setMessage("Password reset instructions prepared. Contact ops if urgent.");
       } else if (mode === "register") {
-        if (accountType === "rider") {
+        if (accountType === "vendor") {
+          await registerVendor(fullName, email, password);
+        } else if (accountType === "rider") {
           await registerRider(fullName, email, password);
         } else {
           await registerBuyer(fullName, email, password);
@@ -53,9 +56,16 @@ export function AuthFormPanel() {
         setMode("verify");
       } else {
         const loggedUser = await signIn(email, password);
-        router.push(
-          loggedUser.roles.includes("rider") ? "/rider/dashboard" : "/app/recommendations",
-        );
+        if (
+          loggedUser.roles.includes("vendor_owner") ||
+          loggedUser.roles.includes("vendor_staff")
+        ) {
+          router.push("/vendor/dashboard");
+        } else if (loggedUser.roles.includes("rider")) {
+          router.push("/rider/dashboard");
+        } else {
+          router.push("/app/recommendations");
+        }
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
@@ -90,7 +100,13 @@ export function AuthFormPanel() {
           phone={phone}
           onBack={() => setMode("register")}
           onVerify={() =>
-            router.push(accountType === "rider" ? "/rider/dashboard" : "/app/recommendations")
+            router.push(
+              accountType === "vendor"
+                ? "/vendor/dashboard"
+                : accountType === "rider"
+                  ? "/rider/dashboard"
+                  : "/app/recommendations",
+            )
           }
         />
       </div>
@@ -126,7 +142,7 @@ export function AuthFormPanel() {
             </h1>
             <p className="text-[11px] leading-[1.6] text-muted">
               {mode === "register"
-                ? "Create a buyer account. Vendor and rider applications use their dedicated portals."
+                ? "Create a buyer, local vendor, or rider applicant account."
                 : mode === "forgot"
                   ? "Enter your email to prepare a reset request."
                   : "Continue to your orders, shop, or operations workspace."}
@@ -134,7 +150,7 @@ export function AuthFormPanel() {
           </div>
           <form onSubmit={handleSubmit}>
             {mode === "register" && (
-              <div className="mb-3 grid grid-cols-2 gap-2 rounded-[10px] border border-line bg-warm p-1.5">
+              <div className="mb-3 grid grid-cols-3 gap-2 rounded-[10px] border border-line bg-warm p-1.5">
                 <button
                   type="button"
                   onClick={() => setAccountType("buyer")}
@@ -143,6 +159,15 @@ export function AuthFormPanel() {
                   }`}
                 >
                   Gift buyer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountType("vendor")}
+                  className={`rounded-[7px] py-2 text-[10px] font-bold ${
+                    accountType === "vendor" ? "bg-white text-burgundy shadow-sm" : "text-muted"
+                  }`}
+                >
+                  Vendor shop
                 </button>
                 <button
                   type="button"

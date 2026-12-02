@@ -172,6 +172,23 @@ async def register_rider_account(
     return _to_auth_response(tokens, response, secure=request.app.state.settings.cookie_secure)
 
 
+@router.post("/auth/register-vendor", response_model=AuthResponse, status_code=201)
+async def register_vendor_account(
+    payload: RegisterRequest,
+    request: Request,
+    response: Response,
+    service: IdentityService = Depends(get_identity_service),
+) -> AuthResponse:
+    tokens = await service.register(
+        email=payload.email,
+        password=payload.password,
+        full_name=payload.full_name,
+        device_label=payload.device_label,
+        roles={UserRole.VENDOR_OWNER},
+    )
+    return _to_auth_response(tokens, response, secure=request.app.state.settings.cookie_secure)
+
+
 @router.post("/auth/login", response_model=AuthResponse)
 async def login(
     payload: LoginRequest,
