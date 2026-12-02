@@ -302,6 +302,61 @@ class OrderService:
                 return refreshed
         return order
 
+    async def report_vendor_delay(
+        self,
+        *,
+        owner_user_id: UUID,
+        order_id: UUID,
+        delay_minutes: int,
+        reason: str,
+    ) -> tuple[Order, bool]:
+        """FR-VEN-04: vendor reports prep delay and re-evaluates delivery promise."""
+        if delay_minutes <= 0:
+            raise ValidationError("Delay minutes must be greater than zero")
+        cleaned_reason = reason.strip()
+        if not cleaned_reason:
+            raise ValidationError("A reason is required when reporting a preparation delay")
+        vendor = await self._vendors.get_by_owner(owner_user_id)
+        if vendor is None:
+            raise ForbiddenError("No vendor profile for this user")
+        order = await self._require_order(order_id)
+        if order.vendor_id != vendor.id:
+            raise ForbiddenError("Order does not belong to this vendor")
+        if order.status not in {OrderStatus.ACCEPTED, OrderStatus.PREPARING}:
+            raise ValidationError("Delays can only be reported while accepted or preparing")
+
+        now = self._clock.now()
+        order.vendor_delay_minutes = delay_minutes
+        order.vendor_delay_reason = cleaned_reason
+        late_risk = (now + timedelta(minutes=delay_minutes + 30)) > order.window.end
+        event = OrderEvent(
+            id=uuid7(),
+            order_id=order.id,
+            from_status=order.status,
+            to_status=order.status,
+            actor_id=owner_user_id,
+            reason=f"Vendor reported {delay_minutes}m delay: {cleaned_reason}",
+            created_at=now,
+        )
+        order.events.append(event)
+        await self._orders.save(order)
+        await self._orders.append_event(event)
+        await self._events.publish(
+            DomainEvent(
+                event_type="order.vendor_delayed",
+                aggregate_id=order.id,
+                payload={
+                    "order_id": str(order.id),
+                    "vendor_id": str(vendor.id),
+                    "buyer_id": str(order.buyer_id),
+                    "delay_minutes": delay_minutes,
+                    "reason": cleaned_reason,
+                    "late_risk": late_risk,
+                },
+            )
+        )
+        return order, late_risk
+
     async def rider_pickup(self, *, rider_user_id: UUID, order_id: UUID) -> Order:
         rider, order = await self._require_assigned_rider_and_order(rider_user_id, order_id)
         if (

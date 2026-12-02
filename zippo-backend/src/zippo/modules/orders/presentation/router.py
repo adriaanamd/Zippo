@@ -191,6 +191,11 @@ class VendorOrderStatusRequest(BaseModel):
     reason: str = ""
 
 
+class VendorDelayRequest(BaseModel):
+    delay_minutes: int = Field(gt=0, le=180)
+    reason: str = Field(min_length=2, max_length=255)
+
+
 class DeliverOrderRequest(BaseModel):
     photo_url: str
     recipient_code: str | None = None
@@ -503,6 +508,23 @@ async def update_vendor_order_status(
         owner_user_id=principal.user_id,
         order_id=order_id,
         target_status=payload.status,
+        reason=payload.reason,
+    )
+    return (await _enrich_orders([order], session))[0]
+
+
+@router.post("/vendor/orders/{order_id}/delay", response_model=OrderResponse)
+async def report_vendor_order_delay(
+    order_id: UUID,
+    payload: VendorDelayRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    session: AsyncSession = Depends(get_db_session),
+    service: OrderService = Depends(get_order_service),
+) -> OrderResponse:
+    order, _ = await service.report_vendor_delay(
+        owner_user_id=principal.user_id,
+        order_id=order_id,
+        delay_minutes=payload.delay_minutes,
         reason=payload.reason,
     )
     return (await _enrich_orders([order], session))[0]

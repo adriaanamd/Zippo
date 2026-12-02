@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { BackendOrder } from "@/lib/api/client";
+import { apiFetch, type BackendOrder } from "@/lib/api/client";
 import type { VendorProfileDTO } from "@/components/vendor/VendorPortal";
 import { peso } from "@/lib/format/currency";
 import { useNotice } from "@/providers/NoticeProvider";
@@ -11,6 +11,8 @@ import {
   drawerActionsClass,
   drawerClass,
   eyebrowClass,
+  fieldInputClass,
+  fieldLabelClass,
   responsiveTableClass,
   rowActionClass,
   searchInputClass,
@@ -56,13 +58,17 @@ type VendorOrdersTabProps = {
   vendor: VendorProfileDTO;
   orders: BackendOrder[];
   onTransition: (orderId: string, status: string, reason?: string) => Promise<void>;
+  onRefresh?: () => Promise<void>;
 };
 
-export function VendorOrdersTab({ vendor, orders, onTransition }: VendorOrdersTabProps) {
+export function VendorOrdersTab({ vendor, orders, onTransition, onRefresh }: VendorOrdersTabProps) {
   const { showNotice } = useNotice();
   const [filter, setFilter] = useState<string>("All");
   const [query, setQuery] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<BackendOrder | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [delayMinutes, setDelayMinutes] = useState(15);
+  const [delayReason, setDelayReason] = useState("");
   const [busy, setBusy] = useState(false);
 
   const filtered = orders.filter((row) => {
@@ -86,6 +92,46 @@ export function VendorOrdersTab({ vendor, orders, onTransition }: VendorOrdersTa
       setSelectedOrder(null);
     } catch (err) {
       showNotice(err instanceof Error ? err.message : "Failed to update order status.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReject = async (order: BackendOrder) => {
+    if (!rejectReason.trim()) {
+      showNotice("Enter a reason before cancelling or rejecting.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await onTransition(order.id, "cancelled", rejectReason.trim());
+      showNotice(`${order.order_code} cancelled.`);
+      setRejectReason("");
+      setSelectedOrder(null);
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : "Failed to cancel order.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReportDelay = async (order: BackendOrder) => {
+    if (!delayReason.trim()) {
+      showNotice("Enter a short reason for the prep delay.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiFetch(`/v1/vendor/orders/${order.id}/delay`, {
+        method: "POST",
+        body: JSON.stringify({ delay_minutes: delayMinutes, reason: delayReason.trim() }),
+      });
+      showNotice(`Reported ${delayMinutes}m delay for ${order.order_code}.`);
+      setDelayReason("");
+      setSelectedOrder(null);
+      if (onRefresh) await onRefresh();
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : "Failed to report delay.");
     } finally {
       setBusy(false);
     }
@@ -184,6 +230,70 @@ export function VendorOrdersTab({ vendor, orders, onTransition }: VendorOrdersTa
                   ? ` (${selectedOrder.rider_lat.toFixed(4)}, ${selectedOrder.rider_lng.toFixed(4)})`
                   : " (GPS pending)"}
               </p>
+            )}
+            {(selectedOrder.vendor_delay_minutes ?? 0) > 0 && (
+              <p className="mt-1 text-[10px] text-[#8b5808]">
+                Reported delay: +{selectedOrder.vendor_delay_minutes}m (
+                {selectedOrder.vendor_delay_reason})
+              </p>
+            )}
+            {(selectedOrder.status === "accepted" || selectedOrder.status === "preparing") && (
+              <div className="mt-4 rounded-[8px] border border-line bg-warm p-3">
+                <span className={eyebrowClass()}>Report prep delay (re-evaluates delivery SLA)</span>
+                <div className="mt-1.5 grid grid-cols-[110px_1fr_auto] items-end gap-2 max-mobile:grid-cols-1">
+                  <label className={fieldLabelClass}>
+                    Extra mins
+                    <input
+                      className={fieldInputClass}
+                      type="number"
+                      min={5}
+                      max={180}
+                      value={delayMinutes}
+                      onChange={(e) => setDelayMinutes(Number(e.target.value))}
+                    />
+                  </label>
+                  <label className={fieldLabelClass}>
+                    Delay reason
+                    <input
+                      className={fieldInputClass}
+                      value={delayReason}
+                      onChange={(e) => setDelayReason(e.target.value)}
+                      placeholder="e.g. Batch baking behind schedule"
+                    />
+                  </label>
+                  <button
+                    className={buttonClass({ variant: "secondary", size: "compact" })}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleReportDelay(selectedOrder)}
+                  >
+                    Report delay
+                  </button>
+                </div>
+              </div>
+            )}
+            {(selectedOrder.status === "awaiting_vendor" ||
+              selectedOrder.status === "accepted" ||
+              selectedOrder.status === "preparing") && (
+              <div className="mt-3 rounded-[8px] border border-line bg-white p-3">
+                <span className={eyebrowClass()}>Reject / cancel order</span>
+                <div className="mt-1.5 grid grid-cols-[1fr_auto] items-end gap-2 max-mobile:grid-cols-1">
+                  <input
+                    className={fieldInputClass}
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="Reason for rejecting or cancelling…"
+                  />
+                  <button
+                    className={buttonClass({ variant: "secondary", size: "compact" })}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleReject(selectedOrder)}
+                  >
+                    Reject order
+                  </button>
+                </div>
+              </div>
             )}
           </div>
           <div className={drawerActionsClass}>

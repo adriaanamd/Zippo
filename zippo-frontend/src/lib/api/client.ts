@@ -123,6 +123,9 @@ export type BackendOrder = {
   rider_lng?: number | null;
   recipient_pin?: string | null;
   proof_photo_url?: string | null;
+  vendor_accept_deadline?: string | null;
+  vendor_delay_minutes?: number;
+  vendor_delay_reason?: string;
   events: Array<{
     from_status: string | null;
     to_status: string;

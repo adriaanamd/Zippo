@@ -266,7 +266,12 @@ export function VendorPortal() {
         </>
       )}
       {tab === "Orders" && (
-        <VendorOrdersTab vendor={vendor} orders={orders} onTransition={handleTransitionOrder} />
+        <VendorOrdersTab
+          vendor={vendor}
+          orders={orders}
+          onTransition={handleTransitionOrder}
+          onRefresh={loadVendorData}
+        />
       )}
       {tab === "Products" && (
         <VendorProductsTab products={products} onRefresh={loadVendorData} />
