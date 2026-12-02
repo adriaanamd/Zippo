@@ -125,6 +125,11 @@ export function DispatchBoardTab({
                 <StatusPill urgent={order.status === "needs_dispatch"}>
                   {order.status.replaceAll("_", " ")}
                 </StatusPill>
+                {order.late_risk && (
+                  <span className="ml-2 inline-flex rounded-full bg-[#fde8e8] px-2 py-1 text-[8px] font-bold text-crimson">
+                    Late risk
+                  </span>
+                )}
                 <strong className="mt-2 block">{order.order_code}</strong>
                 <p className="mb-2 text-[9px] text-muted">
                   {order.vendor_name} →{" "}

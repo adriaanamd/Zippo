@@ -38,6 +38,7 @@ export type AdminOrderDTO = {
   assigned_rider_id: string | null;
   window_start: string;
   window_end: string;
+  late_risk: boolean;
   events: Array<{
     from_status: string | null;
     to_status: string;
@@ -115,6 +116,10 @@ export type AdminOverviewPayload = {
     active_deliveries: number;
     cash_held_centavos: number;
     online_riders_count: number;
+    vendor_exposure_distribution: Array<{
+      vendor_name: string;
+      impressions: number;
+    }>;
   };
   orders: AdminOrderDTO[];
   vendors: AdminVendorDTO[];
@@ -153,6 +158,12 @@ export function AdminPortal() {
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  useEffect(() => {
+    if (tab !== "Live dispatch") return;
+    const intervalId = window.setInterval(() => void loadOverview(), 15_000);
+    return () => window.clearInterval(intervalId);
+  }, [loadOverview, tab]);
 
   const handleExportJson = () => {
     if (!overview) return;

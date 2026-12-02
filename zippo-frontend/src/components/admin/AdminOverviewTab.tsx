@@ -138,6 +138,39 @@ export function AdminOverviewTab({ overview, onNavigateTab }: AdminOverviewTabPr
           )}
         </section>
       </div>
+      <section className={`${dataCardClass} mt-[18px]`}>
+        <div className={cardHeadingClass}>
+          <div>
+            <span className={eyebrowClass()}>Fairness guardrail</span>
+            <h2 className="m-0 text-[23px]">Vendor recommendation exposure</h2>
+          </div>
+          <span className="text-[9px] text-muted">
+            Gini {metrics.vendor_exposure_gini.toFixed(3)}
+          </span>
+        </div>
+        {metrics.vendor_exposure_distribution.length === 0 ? (
+          <p className="py-3 text-[10px] text-muted">No approved vendor impressions recorded yet.</p>
+        ) : (
+          <div className="grid gap-3">
+            {metrics.vendor_exposure_distribution.slice(0, 8).map((vendor) => {
+              const maxImpressions = Math.max(
+                ...metrics.vendor_exposure_distribution.map((item) => item.impressions),
+                1,
+              );
+              const width = Math.round((vendor.impressions / maxImpressions) * 100);
+              return (
+                <div className="grid grid-cols-[minmax(100px,0.7fr)_2fr_45px] items-center gap-3 text-[9px]" key={vendor.vendor_name}>
+                  <span className="truncate">{vendor.vendor_name}</span>
+                  <span className="h-2 overflow-hidden rounded-full bg-warm">
+                    <span className="block h-full rounded-full bg-burgundy" style={{ width: `${width}%` }} />
+                  </span>
+                  <strong className="text-right">{vendor.impressions}</strong>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
       <section className={`${dataCardClass} mt-[18px] max-mobile:overflow-x-auto`}>
         <div className={`${cardHeadingClass} items-center`}>
           <div>
