@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiClientError, apiFetch } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
 import { useNotice } from "@/providers/NoticeProvider";
@@ -53,8 +53,23 @@ export function AdminZonesTab({
   const [newFeePhp, setNewFeePhp] = useState(70);
   const [newPolygon, setNewPolygon] = useState(JSON.stringify(DEFAULT_POLYGON, null, 2));
   const [creating, setCreating] = useState(false);
+  const [editName, setEditName] = useState(zones[0]?.name ?? "");
+  const [editFeePhp, setEditFeePhp] = useState(
+    Math.round((zones[0]?.base_fee_centavos ?? 0) / 100),
+  );
+  const [editPolygon, setEditPolygon] = useState(
+    JSON.stringify(zones[0]?.polygon ?? DEFAULT_POLYGON, null, 2),
+  );
+  const [saving, setSaving] = useState(false);
 
   const selectedZone = zones.find((z) => z.id === selectedId) ?? zones[0] ?? null;
+
+  useEffect(() => {
+    if (!selectedZone) return;
+    setEditName(selectedZone.name);
+    setEditFeePhp(Math.round(selectedZone.base_fee_centavos / 100));
+    setEditPolygon(JSON.stringify(selectedZone.polygon, null, 2));
+  }, [selectedZone]);
 
   const zonePins = zones.map((z) => {
     const pts = z.polygon;
@@ -95,6 +110,34 @@ export function AdminZonesTab({
       );
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleSaveZone = async () => {
+    if (!selectedZone || !editName.trim()) return;
+    setSaving(true);
+    try {
+      const polygon = parsePolygonCoordinates(editPolygon);
+      await apiFetch(`/v1/admin/zones/${selectedZone.id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          name: editName.trim(),
+          base_fee_centavos: Math.round(editFeePhp * 100),
+          polygon,
+        }),
+      });
+      showNotice("Service zone updated.");
+      await onRefresh();
+    } catch (err) {
+      showNotice(
+        err instanceof Error && !(err instanceof ApiClientError)
+          ? err.message
+          : err instanceof ApiClientError
+            ? err.message
+            : "Failed to update zone.",
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -146,6 +189,46 @@ export function AdminZonesTab({
             </button>
           );
         })}
+        {selectedZone && (
+          <>
+            <hr className="my-4 border-0 border-t border-line" />
+            <span className={eyebrowClass()}>Selected zone</span>
+            <label className={fieldLabelClass}>
+              Zone name
+              <input
+                className={fieldInputClass}
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+              />
+            </label>
+            <label className={fieldLabelClass}>
+              Base fee (PHP)
+              <input
+                className={fieldInputClass}
+                type="number"
+                min={0}
+                value={editFeePhp}
+                onChange={(e) => setEditFeePhp(Number(e.target.value))}
+              />
+            </label>
+            <label className={fieldLabelClass}>
+              Polygon coordinates (latitude, longitude)
+              <textarea
+                className={`${fieldInputClass} min-h-[120px] font-mono text-[8px]`}
+                value={editPolygon}
+                onChange={(e) => setEditPolygon(e.target.value)}
+                spellCheck={false}
+              />
+            </label>
+            <button
+              className={buttonClass({ full: true })}
+              disabled={saving || !editName.trim()}
+              onClick={() => void handleSaveZone()}
+            >
+              {saving ? "Saving…" : "Save zone changes"}
+            </button>
+          </>
+        )}
         <hr className="my-4 border-0 border-t border-line" />
         <label className={fieldLabelClass}>
           New zone name

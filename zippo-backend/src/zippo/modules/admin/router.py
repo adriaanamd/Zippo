@@ -9,7 +9,7 @@ from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,6 +43,7 @@ from zippo.modules.dispatch.infrastructure.models import (
     RiderDocumentORM,
     RiderLocationORM,
     RiderShiftORM,
+    ServiceZoneORM,
 )
 from zippo.modules.dispatch.infrastructure.repositories import SqlAlchemyRiderRepository
 from zippo.modules.dispatch.presentation.router import get_dispatch_service
@@ -106,6 +107,29 @@ class ZoneCreateRequest(BaseModel):
     name: str
     base_fee_centavos: int = Field(ge=0)
     polygon: list[tuple[float, float]] = Field(min_length=3)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, name: str) -> str:
+        cleaned = name.strip()
+        if not cleaned:
+            raise ValueError("A service zone name is required")
+        return cleaned
+
+    @field_validator("polygon")
+    @classmethod
+    def validate_polygon(cls, polygon: list[tuple[float, float]]) -> list[tuple[float, float]]:
+        if len(polygon) < 3:
+            raise ValueError("A service zone polygon needs at least three points")
+        if any(not -90 <= lat <= 90 or not -180 <= lng <= 180 for lat, lng in polygon):
+            raise ValueError("Polygon coordinates must be valid latitude/longitude values")
+        if len(set(polygon)) < 3:
+            raise ValueError("A service zone polygon needs at least three unique points")
+        return polygon
+
+
+class ZoneUpdateRequest(ZoneCreateRequest):
+    pass
 
 
 class OrderNoteRequest(BaseModel):
@@ -340,6 +364,41 @@ async def create_service_zone(
             "base_fee_centavos": zone.base_fee.centavos,
             "polygon": [[lat, lng] for lat, lng in zone.polygon],
             "is_active": zone.is_active,
+        },
+    )
+    return {"id": str(zone.id), "name": zone.name}
+
+
+@router.put("/zones/{zone_id}")
+async def update_service_zone(
+    zone_id: UUID,
+    payload: ZoneUpdateRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, str]:
+    zone = await session.get(ServiceZoneORM, zone_id)
+    if zone is None:
+        raise NotFoundError("Service zone not found")
+    before = {
+        "name": zone.name,
+        "base_fee_centavos": zone.base_fee_centavos,
+        "polygon": zone.polygon_geojson,
+    }
+    zone.name = payload.name.strip()
+    zone.base_fee_centavos = payload.base_fee_centavos
+    zone.polygon_geojson = [[lat, lng] for lat, lng in payload.polygon]
+    await session.flush()
+    await service._log(
+        actor_id=principal.user_id,
+        action="zone.update",
+        target_type="service_zone",
+        target_id=str(zone.id),
+        before=before,
+        after={
+            "name": zone.name,
+            "base_fee_centavos": zone.base_fee_centavos,
+            "polygon": zone.polygon_geojson,
         },
     )
     return {"id": str(zone.id), "name": zone.name}
