@@ -28,7 +28,7 @@ from zippo.modules.dispatch.domain.ports import RiderRepository
 from zippo.modules.orders.domain.ports import OrderRepository
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.shared.application.ports import Clock, IdGenerator
-from zippo.shared.domain.exceptions import NotFoundError
+from zippo.shared.domain.exceptions import ConflictError, NotFoundError, ValidationError
 
 
 class AdminService:
@@ -151,7 +151,9 @@ class AdminService:
         )
         return vendor
 
-    async def verify_rider(self, *, actor_id: UUID, rider_id: UUID) -> Rider:
+    async def verify_rider(
+        self, *, actor_id: UUID, rider_id: UUID, reason: str = ""
+    ) -> Rider:
         rider = await self._riders.get_by_id(rider_id)
         if rider is None:
             raise NotFoundError("Rider not found")
@@ -163,30 +165,43 @@ class AdminService:
             if doc.status != rider.verification_status:
                 doc.status = rider.verification_status
                 await self._dispatch._rider_docs.save(doc)
+        after: dict[str, Any] = {"verification_status": rider.verification_status.value}
+        if reason.strip():
+            after["reason"] = reason.strip()
         await self._log(
             actor_id=actor_id,
             action="rider.verify",
             target_type="rider",
             target_id=str(rider.id),
             before=before,
-            after={"verification_status": rider.verification_status.value},
+            after=after,
         )
         return rider
 
-    async def suspend_rider(self, *, actor_id: UUID, rider_id: UUID) -> Rider:
+    async def suspend_rider(
+        self, *, actor_id: UUID, rider_id: UUID, reason: str = ""
+    ) -> Rider:
         rider = await self._riders.get_by_id(rider_id)
         if rider is None:
             raise NotFoundError("Rider not found")
+        if await self._dispatch._assignments.list_active_for_rider(rider.id):
+            raise ConflictError("Reassign the rider's active delivery before suspension")
         before = {"verification_status": rider.verification_status.value}
+        active_shift = await self._dispatch._shifts.get_active_shift(rider.id)
+        if active_shift is not None:
+            await self._dispatch.end_shift(user_id=rider.user_id)
         rider.suspend()
         await self._riders.save(rider)
+        after: dict[str, Any] = {"verification_status": rider.verification_status.value}
+        if reason.strip():
+            after["reason"] = reason.strip()
         await self._log(
             actor_id=actor_id,
             action="rider.suspend",
             target_type="rider",
             target_id=str(rider.id),
             before=before,
-            after={"verification_status": rider.verification_status.value},
+            after=after,
         )
         return rider
 
@@ -235,11 +250,20 @@ class AdminService:
         actor_id: UUID,
         remittance_id: UUID,
         resolution_status: str = "reconciled",
+        reason: str = "",
     ) -> CashRemittance:
         items = await self._remittances.list_all()
         target = next((r for r in items if r.id == remittance_id), None)
         if target is None:
             raise NotFoundError("Remittance record not found")
+        if target.status not in {"balanced", "variance_pending", "pending"}:
+            raise ConflictError("Remittance has already been resolved")
+        if target.variance.centavos != 0 and (
+            resolution_status != "variance_resolved" or not reason.strip()
+        ):
+            raise ValidationError("A variance requires a resolution note")
+        if target.variance.centavos == 0 and resolution_status != "reconciled":
+            raise ValidationError("A balanced remittance must be marked reconciled")
         before = {"status": target.status, "variance_centavos": target.variance.centavos}
         target.status = resolution_status
         target.reconciled_by = actor_id
@@ -250,7 +274,7 @@ class AdminService:
             target_type="remittance",
             target_id=str(target.id),
             before=before,
-            after={"status": target.status},
+            after={"status": target.status, "reason": reason.strip()},
         )
         return target
 
@@ -319,9 +343,15 @@ class AdminService:
 
         vendors = await self._vendors.list_all()
         vendor_impressions: list[int] = []
+        vendor_exposure_distribution: list[dict[str, int | str]] = []
         for v in vendors:
             prods: list[Product] = await self._products.list_by_vendor(v.id)
-            vendor_impressions.append(sum(p.impression_count for p in prods))
+            impressions = sum(p.impression_count for p in prods)
+            if v.approval_status == VendorApprovalStatus.APPROVED:
+                vendor_impressions.append(impressions)
+                vendor_exposure_distribution.append(
+                    {"vendor_name": v.shop_name, "impressions": impressions}
+                )
 
         local_gmv = sum(
             o.subtotal.centavos
@@ -337,6 +367,11 @@ class AdminService:
             "on_time_rate": on_time_rate,
             "local_vendor_gmv_share": local_share,
             "vendor_exposure_gini": compute_gini(vendor_impressions),
+            "vendor_exposure_distribution": sorted(
+                vendor_exposure_distribution,
+                key=lambda row: int(row["impressions"]),
+                reverse=True,
+            ),
         }
 
     async def _log(

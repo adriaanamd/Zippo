@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Literal
 from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,7 +58,7 @@ from zippo.modules.notifications.infrastructure import NotificationORM
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.modules.orders.infrastructure.models import OrderEventORM, OrderORM
 from zippo.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
-from zippo.shared.domain.exceptions import NotFoundError
+from zippo.shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
 from zippo.shared.domain.value_objects import Money, uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
@@ -100,8 +101,8 @@ class FeatureFlagRequest(BaseModel):
 
 class ZoneCreateRequest(BaseModel):
     name: str
-    base_fee_centavos: int
-    polygon: list[tuple[float, float]]
+    base_fee_centavos: int = Field(ge=0)
+    polygon: list[tuple[float, float]] = Field(min_length=3)
 
 
 class OrderNoteRequest(BaseModel):
@@ -118,6 +119,15 @@ class CustomerStatusRequest(BaseModel):
 
 
 class VendorReviewRequest(BaseModel):
+    reason: str = ""
+
+
+class AdminOrderActionRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=255)
+
+
+class RemittanceReconcileRequest(BaseModel):
+    resolution_status: Literal["reconciled", "variance_resolved"] = "reconciled"
     reason: str = ""
 
 
@@ -178,20 +188,30 @@ async def suspend_vendor(
 @router.post("/riders/{rider_id}/verify")
 async def verify_rider(
     rider_id: UUID,
+    payload: VendorReviewRequest | None = None,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, str]:
-    rider = await service.verify_rider(actor_id=principal.user_id, rider_id=rider_id)
+    rider = await service.verify_rider(
+        actor_id=principal.user_id,
+        rider_id=rider_id,
+        reason=payload.reason if payload else "",
+    )
     return {"id": str(rider.id), "verification_status": rider.verification_status.value}
 
 
 @router.post("/riders/{rider_id}/suspend")
 async def suspend_rider(
     rider_id: UUID,
+    payload: VendorReviewRequest | None = None,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, str]:
-    rider = await service.suspend_rider(actor_id=principal.user_id, rider_id=rider_id)
+    rider = await service.suspend_rider(
+        actor_id=principal.user_id,
+        rider_id=rider_id,
+        reason=payload.reason if payload else "",
+    )
     return {"id": str(rider.id), "verification_status": rider.verification_status.value}
 
 
@@ -212,12 +232,15 @@ async def reassign_order(
 @router.post("/remittances/{remittance_id}/reconcile")
 async def reconcile_remittance(
     remittance_id: UUID,
+    payload: RemittanceReconcileRequest | None = None,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, str]:
     rem = await service.reconcile_remittance(
         actor_id=principal.user_id,
         remittance_id=remittance_id,
+        resolution_status=payload.resolution_status if payload else "reconciled",
+        reason=payload.reason if payload else "",
     )
     return {"id": str(rem.id), "status": rem.status}
 
@@ -233,7 +256,96 @@ async def create_service_zone(
         base_fee_centavos=payload.base_fee_centavos,
         polygon=payload.polygon,
     )
+    await service._log(
+        actor_id=principal.user_id,
+        action="zone.create",
+        target_type="service_zone",
+        target_id=str(zone.id),
+        before=None,
+        after={
+            "name": zone.name,
+            "base_fee_centavos": zone.base_fee.centavos,
+            "polygon": [[lat, lng] for lat, lng in zone.polygon],
+            "is_active": zone.is_active,
+        },
+    )
     return {"id": str(zone.id), "name": zone.name}
+
+
+@router.post("/orders/{order_id}/cancel")
+async def admin_cancel_order(
+    order_id: UUID,
+    payload: AdminOrderActionRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, str]:
+    reason = payload.reason.strip()
+    if not reason:
+        raise ValidationError("A cancellation reason is required")
+    order = await service._orders.get_by_id(order_id)
+    if order is None:
+        raise NotFoundError("Order not found")
+    before_status = order.status.value
+    event, _counts_as_strike = order.cancel(
+        actor_id=principal.user_id,
+        now=service._clock.now(),
+        reason=f"Ops cancellation: {reason}",
+    )
+    await service._orders.save(order)
+    await service._orders.append_event(event)
+    product = await service._products.get_by_id(order.product_id)
+    if product is not None:
+        product.stock_qty += order.quantity
+        await service._products.save(product)
+    await service._log(
+        actor_id=principal.user_id,
+        action="order.cancel",
+        target_type="order",
+        target_id=str(order.id),
+        before={"status": before_status},
+        after={"status": order.status.value, "reason": reason},
+    )
+    return {"id": str(order.id), "status": order.status.value}
+
+
+@router.post("/orders/{order_id}/strike", status_code=201)
+async def admin_record_cod_strike(
+    order_id: UUID,
+    payload: AdminOrderActionRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
+    request: Request = None,  # type: ignore[assignment]
+) -> dict[str, str]:
+    reason = payload.reason.strip()
+    if not reason:
+        raise ValidationError("A strike reason is required")
+    order = await service._orders.get_by_id(order_id)
+    if order is None:
+        raise NotFoundError("Order not found")
+    if order.payer_mode.value == "buyer_prepay":
+        raise ForbiddenError("COD strikes can only be recorded for cash-on-delivery orders")
+    before_count = int(
+        (await session.execute(
+            select(func.count(BuyerCodStrikeORM.id)).where(
+                BuyerCodStrikeORM.buyer_id == order.buyer_id
+            )
+        )).scalar_one()
+    )
+    strike = await get_cash_service(request, session).record_buyer_strike(
+        buyer_id=order.buyer_id,
+        order_id=order.id,
+        reason=reason,
+    )
+    await service._log(
+        actor_id=principal.user_id,
+        action="buyer.cod_strike",
+        target_type="order",
+        target_id=str(order.id),
+        before={"buyer_strike_count": before_count},
+        after={"buyer_strike_count": before_count + 1, "reason": reason},
+    )
+    return {"id": str(strike.id), "order_id": str(order.id)}
 
 
 @router.post("/config/versions", status_code=201)
@@ -268,6 +380,7 @@ async def update_feature_flag(
 
 @router.get("/overview")
 async def get_admin_overview(
+    request: Request,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     session: AsyncSession = Depends(get_db_session),
     service: AdminService = Depends(get_admin_service),
@@ -359,6 +472,9 @@ async def get_admin_overview(
     }
     active_deliveries = sum(1 for o in orders if o.status in active_statuses)
     total_cash_held = sum(rider_balances.values())
+    late_risk_cutoff = datetime.now(UTC).timestamp() + getattr(
+        request.app.state.settings, "late_risk_slack_threshold_seconds", 900
+    )
 
     enriched_metrics = {
         **metrics,
@@ -396,6 +512,8 @@ async def get_admin_overview(
                 else None,
                 "window_start": o.window.start.isoformat(),
                 "window_end": o.window.end.isoformat(),
+                "late_risk": o.status in active_statuses
+                and o.window.end.timestamp() <= late_risk_cutoff,
                 "events": [
                     {
                         "from_status": ev.from_status.value if ev.from_status else None,
@@ -546,12 +664,22 @@ async def update_customer_status(
     payload: CustomerStatusRequest,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
 ) -> dict[str, object]:
     user = await session.get(UserORM, user_id)
     if user is None:
         raise NotFoundError("Customer not found")
+    before_active = user.is_active
     user.is_active = payload.is_active
     await session.flush()
+    await service._log(
+        actor_id=principal.user_id,
+        action="customer.status.update",
+        target_type="customer",
+        target_id=str(user.id),
+        before={"is_active": before_active},
+        after={"is_active": user.is_active},
+    )
     return {"id": str(user.id), "is_active": user.is_active}
 
 
@@ -573,13 +701,17 @@ async def get_admin_cash_board(
     collected_c = sum(c.amount_centavos for c in collections)
     held_c = sum(b.balance_centavos for b in balances)
     remitted_c = sum(r.remitted.centavos for r in remittances)
-    variance_c = sum(r.variance.centavos for r in remittances)
+    variance_c = sum(
+        r.variance.centavos for r in remittances if r.status in {"variance_pending", "pending"}
+    )
     return {
         "collected_today_centavos": collected_c,
         "held_by_riders_centavos": held_c,
         "active_balances_count": sum(1 for b in balances if b.balance_centavos > 0),
         "remitted_centavos": remitted_c,
-        "reconciled_batches_count": sum(1 for r in remittances if r.status == "reconciled"),
+        "reconciled_batches_count": sum(
+            1 for r in remittances if r.status in {"reconciled", "variance_resolved"}
+        ),
         "variance_centavos": variance_c,
         "ledger_entries": [
             {
@@ -784,6 +916,7 @@ async def send_admin_notification(
     payload: AdminNotificationRequest,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
 ) -> dict[str, object]:
     all_users = (await session.execute(select(UserORM))).scalars().all()
     aud = payload.audience.lower()
@@ -813,6 +946,14 @@ async def send_admin_notification(
         )
         created_count += 1
     await session.flush()
+    await service._log(
+        actor_id=principal.user_id,
+        action="notification.broadcast",
+        target_type="notification_audience",
+        target_id=payload.audience,
+        before=None,
+        after={"queued_count": created_count, "message": payload.message},
+    )
     return {"queued_count": created_count, "audience": payload.audience}
 
 
@@ -840,6 +981,14 @@ async def add_order_support_note(
         )
     )
     await session.flush()
+    await service._log(
+        actor_id=principal.user_id,
+        action="order.note.add",
+        target_type="order",
+        target_id=str(order_id),
+        before={"status": order.status.value},
+        after={"status": order.status.value, "note": payload.note.strip()},
+    )
     return {"order_id": str(order_id), "note": payload.note.strip()}
 
 
