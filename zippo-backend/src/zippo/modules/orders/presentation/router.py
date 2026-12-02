@@ -111,6 +111,7 @@ def get_order_service(
         events=get_event_bus(request),
         service_fee_centavos=settings.default_service_fee_centavos,
         prepay_fee_centavos=settings.default_prepay_stop_fee_centavos,
+        vendor_accept_timeout_seconds=settings.vendor_accept_timeout_seconds,
     )
 
 
@@ -179,6 +180,9 @@ class OrderResponse(BaseModel):
     rider_lng: float | None = None
     recipient_pin: str | None = None
     proof_photo_url: str | None = None
+    vendor_accept_deadline: datetime | None = None
+    vendor_delay_minutes: int = 0
+    vendor_delay_reason: str = ""
     events: list[OrderEventDTO]
 
 
@@ -251,6 +255,9 @@ def _to_order_resp(
         rider_lng=rider_lng,
         recipient_pin=recipient_pin,
         proof_photo_url=proof_photo_url,
+        vendor_accept_deadline=order.vendor_accept_deadline,
+        vendor_delay_minutes=order.vendor_delay_minutes,
+        vendor_delay_reason=order.vendor_delay_reason,
         events=[
             OrderEventDTO(
                 from_status=e.from_status.value if e.from_status else None,

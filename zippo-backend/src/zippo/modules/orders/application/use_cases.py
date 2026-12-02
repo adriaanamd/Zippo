@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -86,6 +86,7 @@ class OrderService:
         ready_dispatcher: ReadyOrderDispatcher | None = None,
         service_fee_centavos: int = 1500,
         prepay_fee_centavos: int = 3500,
+        vendor_accept_timeout_seconds: int = 300,
     ) -> None:
         self._orders = orders
         self._proofs = proofs
@@ -103,6 +104,7 @@ class OrderService:
         self._events = events
         self._service_fee = Money(centavos=service_fee_centavos)
         self._prepay_fee = Money(centavos=prepay_fee_centavos)
+        self._vendor_accept_timeout_seconds = vendor_accept_timeout_seconds
 
     async def place_cod_order(
         self,
@@ -216,6 +218,7 @@ class OrderService:
             budget_max=Money(centavos=budget_max_centavos) if budget_max_centavos else None,
             status=OrderStatus.AWAITING_VENDOR,
             created_at=now,
+            vendor_accept_deadline=now + timedelta(seconds=self._vendor_accept_timeout_seconds),
         )
 
         await self._cod_risk.assert_buyer_eligible(
@@ -283,6 +286,8 @@ class OrderService:
         )
         await self._orders.save(order)
         await self._orders.append_event(event)
+        if target_status == OrderStatus.CANCELLED:
+            await self._restore_product_stock(order)
         await self._events.publish(
             DomainEvent(
                 event_type=f"order.{target_status.value}",
@@ -453,6 +458,7 @@ class OrderService:
         event, strike = order.cancel(actor_id=actor_id, now=self._clock.now(), reason=reason)
         await self._orders.save(order)
         await self._orders.append_event(event)
+        await self._restore_product_stock(order)
         await self._events.publish(
             DomainEvent(
                 event_type="order.cancelled",
@@ -461,6 +467,12 @@ class OrderService:
             )
         )
         return order
+
+    async def _restore_product_stock(self, order: Order) -> None:
+        product = await self._products.get_by_id(order.product_id)
+        if product is not None:
+            product.stock_qty += order.quantity
+            await self._products.save(product)
 
     async def get_order_for_buyer(self, *, buyer_id: UUID, order_id: UUID) -> Order:
         order = await self._require_order(order_id)

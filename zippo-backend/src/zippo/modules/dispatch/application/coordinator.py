@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.cash.infrastructure.models import RiderCashBalanceORM
-from zippo.modules.catalog.infrastructure.models import VendorORM
+from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.dispatch.application.use_cases import DispatchService
 from zippo.modules.dispatch.domain.models import AssignmentStatus, DispatchOffer, OfferStatus
 from zippo.modules.dispatch.infrastructure.models import DeliveryAssignmentORM, DispatchOfferORM
@@ -144,13 +144,71 @@ async def candidate_fallback_riders_for_order(
     )
 
 
+async def expire_unaccepted_vendor_orders(
+    session: AsyncSession,
+    *,
+    now: datetime,
+    notifier: NotificationService | None = None,
+) -> int:
+    """FR-VEN-03: auto-expire awaiting_vendor orders past acceptance deadline and restore stock."""
+    stale_orders = (
+        (
+            await session.execute(
+                select(OrderORM).where(
+                    OrderORM.status == OrderStatus.AWAITING_VENDOR.value,
+                    OrderORM.vendor_accept_deadline.is_not(None),
+                    OrderORM.vendor_accept_deadline <= now,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    expired_orders = 0
+    for order_row in stale_orders:
+        order_row.status = OrderStatus.CANCELLED.value
+        session.add(
+            OrderEventORM(
+                id=uuid7(),
+                order_id=order_row.id,
+                from_status=OrderStatus.AWAITING_VENDOR.value,
+                to_status=OrderStatus.CANCELLED.value,
+                actor_id=None,
+                reason="Auto-expired: vendor acceptance window elapsed",
+                created_at=now,
+            )
+        )
+        product_row = await session.get(ProductORM, order_row.product_id)
+        if product_row is not None:
+            product_row.stock_qty += order_row.quantity
+        expired_orders += 1
+        if notifier is not None:
+            await notifier.enqueue_notification_job(
+                user_id=order_row.buyer_id,
+                channel=NotificationChannel.PUSH,
+                template="order.vendor_expired",
+                payload={
+                    "order_id": str(order_row.id),
+                    "order_code": order_row.order_code,
+                    "reason": "Vendor did not accept within the acceptance window",
+                },
+                dedupe_key=f"vendor_expired:{order_row.id}",
+            )
+    if stale_orders:
+        await session.flush()
+    return expired_orders
+
+
 async def run_dispatch_and_late_risk_sweep(
     session: AsyncSession,
     dispatch_service: DispatchService,
     notifier: NotificationService | None = None,
 ) -> dict[str, int]:
-    """Expire timed-out dispatch offers (cascade) and run 60s late-risk check (PRD 7.4)."""
+    """Expire timed-out dispatch offers, auto-expire vendor orders, and run 60s late-risk check."""
     now = datetime.now(UTC)
+    expired_vendor_orders = await expire_unaccepted_vendor_orders(
+        session, now=now, notifier=notifier
+    )
     expired_count = 0
     cascaded_count = 0
     late_warnings = 0
@@ -236,6 +294,7 @@ async def run_dispatch_and_late_risk_sweep(
                 )
 
     return {
+        "expired_vendor_orders": expired_vendor_orders,
         "expired_offers": expired_count,
         "cascaded_offers": cascaded_count,
         "late_warnings": late_warnings,
