@@ -165,6 +165,9 @@ export function CheckoutView() {
         headers: { "Idempotency-Key": idemKey },
         body: JSON.stringify({
           product_id: cart.id,
+          ...(activeRequest.giftRequestId
+            ? { gift_request_id: activeRequest.giftRequestId }
+            : {}),
           quantity: Math.max(1, quantity),
           payer_mode: mapPayerMode(payer),
           delivery_fee_centavos: quote?.delivery_fee_centavos ?? 6000,

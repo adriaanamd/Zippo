@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 import math
+from statistics import median
 from typing import Literal
 from typing import Any
 from uuid import UUID
@@ -48,13 +49,16 @@ from zippo.modules.dispatch.infrastructure.models import (
 from zippo.modules.dispatch.infrastructure.repositories import SqlAlchemyRiderRepository
 from zippo.modules.dispatch.presentation.router import get_dispatch_service
 from zippo.modules.identity.domain.models import UserRole
-from zippo.modules.identity.infrastructure.models import UserORM
+from zippo.modules.identity.infrastructure.models import UserORM, UserRoleORM
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_db_session,
     require_roles,
 )
 from zippo.modules.intelligence.infrastructure.repositories import (
+    GiftRequestORM,
+    RecommendationItemORM,
+    RecommendationRunORM,
     SqlAlchemyRecommendationRunRepository,
 )
 from zippo.modules.notifications.infrastructure import NotificationORM
@@ -66,6 +70,182 @@ from zippo.shared.domain.value_objects import Money, uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
+
+
+def _utc_datetime(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _union_seconds(intervals: list[tuple[datetime, datetime]]) -> float:
+    if not intervals:
+        return 0.0
+    ordered = sorted(intervals)
+    total = 0.0
+    start, end = ordered[0]
+    for next_start, next_end in ordered[1:]:
+        if next_start <= end:
+            end = max(end, next_end)
+        else:
+            total += (end - start).total_seconds()
+            start, end = next_start, next_end
+    return total + (end - start).total_seconds()
+
+
+async def get_admin_performance_metrics(session: AsyncSession) -> dict[str, object]:
+    """Compute the recommendation and operations guardrails from persisted events."""
+    requests = (await session.execute(select(GiftRequestORM))).scalars().all()
+    request_by_id = {row.id: row for row in requests}
+    runs = (await session.execute(select(RecommendationRunORM))).scalars().all()
+    run_by_id = {row.id: row for row in runs}
+    items = (await session.execute(select(RecommendationItemORM))).scalars().all()
+    orders = (await session.execute(select(OrderORM))).scalars().all()
+
+    converted_requests = {
+        row.gift_request_id
+        for row in orders
+        if row.gift_request_id in request_by_id
+    }
+    recommendation_sessions = len(requests)
+    conversion_rate = (
+        len(converted_requests) / recommendation_sessions if recommendation_sessions else 0.0
+    )
+
+    top_three_sessions = {
+        row.run_id for row in items if row.rank <= 3
+    }
+    clicked_top_three_sessions = {
+        row.run_id for row in items if row.rank <= 3 and row.clicked
+    }
+    top_three_ctr = (
+        len(clicked_top_three_sessions) / len(top_three_sessions) if top_three_sessions else 0.0
+    )
+
+    budget_violations = 0
+    for item in items:
+        run = run_by_id.get(item.run_id)
+        gift_request = request_by_id.get(run.gift_request_id) if run else None
+        if gift_request is not None and item.price_centavos > gift_request.budget_max_centavos:
+            budget_violations += 1
+
+    first_order_by_request: dict[UUID, datetime] = {}
+    for row in orders:
+        if row.gift_request_id is None or row.gift_request_id not in request_by_id:
+            continue
+        created_at = _utc_datetime(row.created_at)
+        current = first_order_by_request.get(row.gift_request_id)
+        if current is None or created_at < current:
+            first_order_by_request[row.gift_request_id] = created_at
+    order_durations = []
+    for request_id, order_created_at in first_order_by_request.items():
+        form_started = request_by_id[request_id].form_started_at
+        if form_started is None:
+            form_started = request_by_id[request_id].created_at
+        seconds = (order_created_at - _utc_datetime(form_started)).total_seconds()
+        if seconds >= 0:
+            order_durations.append(seconds)
+
+    vendor_user_ids = set(
+        (
+            await session.execute(
+                select(UserRoleORM.user_id).where(
+                    UserRoleORM.role.in_(["vendor_owner", "vendor_staff"])
+                )
+            )
+        ).scalars().all()
+    )
+    cancellation_events = (
+        await session.execute(
+            select(OrderEventORM).where(OrderEventORM.to_status == "cancelled")
+        )
+    ).scalars().all()
+    vendor_cancelled_orders = {
+        event.order_id for event in cancellation_events if event.actor_id in vendor_user_ids
+    }
+    vendor_cancellation_rate = len(vendor_cancelled_orders) / len(orders) if orders else 0.0
+
+    shifts = (await session.execute(select(RiderShiftORM))).scalars().all()
+    assignments = (await session.execute(select(DeliveryAssignmentORM))).scalars().all()
+    assignment_by_order: dict[UUID, list[DeliveryAssignmentORM]] = {}
+    for assignment in assignments:
+        assignment_by_order.setdefault(assignment.order_id, []).append(assignment)
+    delivery_events = (
+        await session.execute(
+            select(OrderEventORM)
+            .where(
+                OrderEventORM.to_status.in_(
+                    ["picked_up", "delivered", "failed_delivery", "refused_at_door"]
+                )
+            )
+            .order_by(OrderEventORM.created_at.asc())
+        )
+    ).scalars().all()
+    pickup_by_order: dict[UUID, datetime] = {}
+    delivery_intervals_by_rider: dict[UUID, list[tuple[datetime, datetime]]] = {}
+    now = datetime.now(UTC)
+    for event in delivery_events:
+        event_time = _utc_datetime(event.created_at)
+        if event.to_status == "picked_up":
+            pickup_by_order[event.order_id] = event_time
+            continue
+        pickup = pickup_by_order.pop(event.order_id, None)
+        if pickup is None:
+            continue
+        matching = next(
+            (
+                assignment
+                for assignment in assignment_by_order.get(event.order_id, [])
+                if _utc_datetime(assignment.assigned_at) <= event_time
+                and (
+                    assignment.completed_at is None
+                    or _utc_datetime(assignment.completed_at) >= pickup
+                )
+            ),
+            None,
+        )
+        if matching is not None:
+            delivery_intervals_by_rider.setdefault(matching.rider_id, []).append(
+                (pickup, event_time)
+            )
+    for order_id, pickup in pickup_by_order.items():
+        active = next(
+            (
+                assignment
+                for assignment in assignment_by_order.get(order_id, [])
+                if assignment.status == "active"
+            ),
+            None,
+        )
+        if active is not None:
+            delivery_intervals_by_rider.setdefault(active.rider_id, []).append((pickup, now))
+
+    online_seconds = 0.0
+    active_delivery_seconds = 0.0
+    for shift in shifts:
+        shift_start = _utc_datetime(shift.started_at)
+        shift_end = min(_utc_datetime(shift.ended_at), now) if shift.ended_at else now
+        if shift_end <= shift_start:
+            continue
+        online_seconds += (shift_end - shift_start).total_seconds()
+        clipped = [
+            (max(start, shift_start), min(end, shift_end))
+            for start, end in delivery_intervals_by_rider.get(shift.rider_id, [])
+            if min(end, shift_end) > max(start, shift_start)
+        ]
+        active_delivery_seconds += _union_seconds(clipped)
+
+    return {
+        "recommendation_sessions": recommendation_sessions,
+        "recommendation_conversion_rate": round(conversion_rate, 4),
+        "top_three_click_through_rate": round(top_three_ctr, 4),
+        "median_time_to_order_seconds": round(median(order_durations), 1)
+        if order_durations
+        else None,
+        "budget_violations": budget_violations,
+        "rider_utilization": round(active_delivery_seconds / online_seconds, 4)
+        if online_seconds
+        else 0.0,
+        "vendor_cancellation_rate": round(vendor_cancellation_rate, 4),
+    }
 
 
 async def get_admin_service(
@@ -519,7 +699,10 @@ async def get_admin_overview(
     session: AsyncSession = Depends(get_db_session),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, object]:
-    metrics = await service.get_metrics_dashboard()
+    metrics = {
+        **await service.get_metrics_dashboard(),
+        **await get_admin_performance_metrics(session),
+    }
     orders = await service._orders.list_all()
     vendors = await service._vendors.list_all()
     riders = await service._riders.list_all()
@@ -1136,9 +1319,13 @@ async def add_order_support_note(
 @router.get("/metrics")
 async def get_metrics_dashboard(
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, object]:
-    return await service.get_metrics_dashboard()
+    return {
+        **await service.get_metrics_dashboard(),
+        **await get_admin_performance_metrics(session),
+    }
 
 
 @router.get("/audit-logs")

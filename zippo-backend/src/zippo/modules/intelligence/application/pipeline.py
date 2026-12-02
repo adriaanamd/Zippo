@@ -128,6 +128,7 @@ class IntelligencePipelineService:
         delivery_area: str,
         window_start: datetime,
         window_end: datetime,
+        form_started_at: datetime | None = None,
         history: list[HistoricalInteraction] | None = None,
         excluded_product_ids: set[UUID] | None = None,
         weights: M1Weights | None = None,
@@ -145,6 +146,7 @@ class IntelligencePipelineService:
             window_end=window_end,
             now=now,
             zone_serviceable=serviceable,
+            form_started_at=form_started_at,
         )
 
         t1_start = time.perf_counter()

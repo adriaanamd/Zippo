@@ -13,10 +13,11 @@ type GiftCardProps = {
   gift: Gift;
   rank?: number;
   href?: string;
+  onClick?: () => void;
 };
 
 /** Product summary card that links to the gift detail page and supports saving for later. */
-export function GiftCard({ gift, rank, href }: GiftCardProps) {
+export function GiftCard({ gift, rank, href, onClick }: GiftCardProps) {
   const { isSaved, toggleSave } = useSavedGifts();
   const saved = isSaved(gift.id);
   const detailHref = href ?? `/app/gifts/${gift.id}`;
@@ -24,7 +25,12 @@ export function GiftCard({ gift, rank, href }: GiftCardProps) {
   return (
     <article className="group relative min-w-0 overflow-hidden rounded-[16px] border border-line bg-white shadow-[0_4px_16px_rgba(50,20,20,0.035)] transition duration-200 hover:-translate-y-[3px] hover:shadow-[0_15px_35px_rgba(80,35,35,0.09)] max-mobile:min-w-[82vw] max-mobile:snap-center">
       <div className="relative">
-        <Link href={detailHref} className="block no-underline" aria-label={`View ${gift.name}`}>
+        <Link
+          href={detailHref}
+          className="block no-underline"
+          aria-label={`View ${gift.name}`}
+          onClick={onClick}
+        >
           <GiftVisual tone={gift.tone} imageUrl={gift.imageUrl} rank={rank} />
         </Link>
         <button
@@ -55,7 +61,11 @@ export function GiftCard({ gift, rank, href }: GiftCardProps) {
           )}
         </div>
         <h3 className="my-[7px] font-serif text-[23px] font-normal">
-          <Link href={detailHref} className="text-inherit no-underline group-hover:text-burgundy">
+          <Link
+            href={detailHref}
+            className="text-inherit no-underline group-hover:text-burgundy"
+            onClick={onClick}
+          >
             {gift.name}
           </Link>
         </h3>
@@ -64,7 +74,11 @@ export function GiftCard({ gift, rank, href }: GiftCardProps) {
           <span className="text-[10px] text-muted">{gift.prep}</span>
           <strong className="text-[18px] text-burgundy">{peso(gift.price)}</strong>
         </div>
-        <Link href={detailHref} className={`${textButtonClass} mt-[17px] text-[12px] no-underline`}>
+        <Link
+          href={detailHref}
+          className={`${textButtonClass} mt-[17px] text-[12px] no-underline`}
+          onClick={onClick}
+        >
           View gift <ArrowIcon />
         </Link>
       </div>

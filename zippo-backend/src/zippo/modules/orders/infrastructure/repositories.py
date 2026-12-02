@@ -65,6 +65,7 @@ class SqlAlchemyOrderRepository:
                     buyer_id=order.buyer_id,
                     vendor_id=order.vendor_id,
                     product_id=order.product_id,
+                    gift_request_id=order.gift_request_id,
                     quantity=order.quantity,
                     unit_price_centavos=order.unit_price.centavos,
                     budget_max_centavos=order.budget_max.centavos if order.budget_max else None,
@@ -171,6 +172,7 @@ class SqlAlchemyOrderRepository:
             vendor_delay_minutes=row.vendor_delay_minutes,
             vendor_delay_reason=row.vendor_delay_reason,
             payout_id=row.payout_id,
+            gift_request_id=row.gift_request_id,
         )
 
 

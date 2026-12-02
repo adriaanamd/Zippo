@@ -19,6 +19,8 @@ export type ActiveGiftRequestSummary = {
   windowStartIso: string;
   windowEndIso: string;
   runId?: string;
+  giftRequestId?: string;
+  formStartedAt?: string;
   relaxedCriteria?: string[];
 };
 
@@ -37,6 +39,7 @@ type GiftSessionContextValue = {
     area: string;
     slot: string;
     address?: string;
+    formStartedAt?: string;
   }) => Promise<Gift[]>;
   setLastOrder: (order: BackendOrder | null) => void;
 };
@@ -80,8 +83,10 @@ export function GiftSessionProvider({ children }: { children: React.ReactNode })
       area: string;
       slot: string;
       address?: string;
+      formStartedAt?: string;
     }) => {
       const { startIso, endIso } = computeWindowForSlot(input.slot);
+      const formStartedAt = input.formStartedAt ?? new Date().toISOString();
       const data = await apiFetch<GiftRequestResponse>("/v1/gift-requests", {
         method: "POST",
         body: JSON.stringify({
@@ -92,6 +97,7 @@ export function GiftSessionProvider({ children }: { children: React.ReactNode })
           delivery_area: input.area,
           window_start: startIso,
           window_end: endIso,
+          form_started_at: formStartedAt,
         }),
       });
       const mapped = data.top_picks.map(mapRecommendedGift);
@@ -101,6 +107,8 @@ export function GiftSessionProvider({ children }: { children: React.ReactNode })
         windowStartIso: startIso,
         windowEndIso: endIso,
         runId: data.run_id,
+        giftRequestId: data.gift_request_id,
+        formStartedAt,
         relaxedCriteria: data.relaxed_criteria,
       });
       return mapped;

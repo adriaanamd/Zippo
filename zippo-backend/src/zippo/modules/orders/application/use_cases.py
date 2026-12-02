@@ -150,6 +150,7 @@ class OrderService:
         expected_recipient_code: str | None = None,
         budget_max_centavos: int | None = None,
         recipient_accepted_cod: bool = False,
+        gift_request_id: UUID | None = None,
     ) -> Order:
         # FR-ORD-01: idempotent order creation
         existing = await self._orders.get_by_idempotency_key(idempotency_key)
@@ -238,6 +239,7 @@ class OrderService:
             status=OrderStatus.AWAITING_VENDOR,
             created_at=now,
             vendor_accept_deadline=now + timedelta(seconds=self._vendor_accept_timeout_seconds),
+            gift_request_id=gift_request_id,
         )
 
         await self._cod_risk.assert_buyer_eligible(

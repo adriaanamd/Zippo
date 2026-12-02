@@ -86,6 +86,7 @@ class GiftRequestPayload(BaseModel):
     delivery_area: str
     window_start: datetime
     window_end: datetime
+    form_started_at: datetime | None = None
 
 
 class RecommendedGiftDTO(BaseModel):
@@ -114,6 +115,11 @@ class GiftRequestResponse(BaseModel):
     degraded_fallback: bool
     m1_latency_ms: float
     m2_latency_ms: float
+
+
+class RecommendationClickRequest(BaseModel):
+    run_id: UUID
+    product_id: UUID
 
 
 class DeliveryQuotePayload(BaseModel):
@@ -168,6 +174,7 @@ async def create_gift_request(
         delivery_area=payload.delivery_area,
         window_start=payload.window_start,
         window_end=payload.window_end,
+        form_started_at=payload.form_started_at,
         weights=weights,
         m2_force_fail=m2_flag is not None and not m2_flag.enabled,
     )
@@ -198,6 +205,17 @@ async def create_gift_request(
         degraded_fallback=out.degraded_fallback,
         m1_latency_ms=out.m1_latency_ms,
         m2_latency_ms=out.m2_latency_ms,
+    )
+
+
+@router.post("/recommendations/click", status_code=204)
+async def mark_recommendation_clicked(
+    payload: RecommendationClickRequest,
+    session: AsyncSession = Depends(get_db_session),
+) -> None:
+    await SqlAlchemyRecommendationRunRepository(session).mark_clicked(
+        run_id=payload.run_id,
+        product_id=payload.product_id,
     )
 
 

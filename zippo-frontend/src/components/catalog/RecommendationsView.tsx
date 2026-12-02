@@ -144,6 +144,16 @@ export function RecommendationsView() {
     }
   };
 
+  const trackRecommendationClick = (productId: string) => {
+    if (!activeRequest.runId) return;
+    void apiFetch<void>("/v1/recommendations/click", {
+      method: "POST",
+      body: JSON.stringify({ run_id: activeRequest.runId, product_id: productId }),
+    }).catch(() => {
+      // Recommendation navigation should continue if telemetry is temporarily unavailable.
+    });
+  };
+
   return (
     <div>
       <section className="flex items-end justify-between bg-burgundy px-[max(32px,calc((100vw-1176px)/2))] py-[70px] text-white max-mobile:flex-col max-mobile:items-start max-mobile:px-[22px] max-mobile:pb-[45px] max-mobile:pt-[55px]">
@@ -188,7 +198,12 @@ export function RecommendationsView() {
         </div>
         <div className="grid grid-cols-3 gap-[22px] max-mobile:flex max-mobile:snap-x max-mobile:snap-mandatory max-mobile:overflow-x-auto max-mobile:pb-2.5">
           {curatedTop3.map((gift, i) => (
-            <GiftCard gift={gift} key={gift.id} rank={i + 1} />
+            <GiftCard
+              gift={gift}
+              key={gift.id}
+              rank={i + 1}
+              onClick={() => trackRecommendationClick(gift.id)}
+            />
           ))}
         </div>
       </section>

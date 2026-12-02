@@ -113,6 +113,13 @@ export type AdminOverviewPayload = {
     on_time_rate: number;
     local_vendor_gmv_share: number;
     vendor_exposure_gini: number;
+    recommendation_sessions: number;
+    recommendation_conversion_rate: number;
+    top_three_click_through_rate: number;
+    median_time_to_order_seconds: number | null;
+    budget_violations: number;
+    rider_utilization: number;
+    vendor_cancellation_rate: number;
     active_deliveries: number;
     cash_held_centavos: number;
     online_riders_count: number;

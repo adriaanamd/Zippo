@@ -47,6 +47,7 @@ class GiftFilterQuery:
     estimated_delivery_minutes: int = 30
     zone_serviceable: bool = True
     preferred_tier: ProductTier | None = None
+    form_started_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

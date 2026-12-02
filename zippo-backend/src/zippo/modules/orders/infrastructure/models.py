@@ -18,6 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from zippo.modules.intelligence.infrastructure.repositories import GiftRequestORM  # noqa: F401
 from zippo.shared.infrastructure.database import Base
 
 
@@ -30,6 +31,9 @@ class OrderORM(Base):
     buyer_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     vendor_id: Mapped[UUID] = mapped_column(ForeignKey("vendors.id"), nullable=False, index=True)
     product_id: Mapped[UUID] = mapped_column(ForeignKey("products.id"), nullable=False)
+    gift_request_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("gift_requests.id"), nullable=True, index=True
+    )
     quantity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     unit_price_centavos: Mapped[int] = mapped_column(BigInteger, nullable=False)
     budget_max_centavos: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

@@ -27,6 +27,7 @@ class GiftRequestORM(Base):
     delivery_area: Mapped[str] = mapped_column(String(128), nullable=False)
     window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     window_end: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    form_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
@@ -86,6 +87,7 @@ class SqlAlchemyRecommendationRunRepository:
                 delivery_area=query.delivery_area,
                 window_start=query.window_start,
                 window_end=query.window_end,
+                form_started_at=query.form_started_at,
                 created_at=run.created_at,
             )
         )

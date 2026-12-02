@@ -36,6 +36,7 @@ from zippo.modules.dispatch.infrastructure.repositories import (
 from zippo.modules.identity.domain.models import UserRole
 from zippo.modules.identity.infrastructure.models import UserORM
 from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from zippo.modules.intelligence.infrastructure.repositories import GiftRequestORM
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_current_principal,
@@ -63,7 +64,7 @@ from zippo.modules.orders.infrastructure.repositories import (
     SqlAlchemyOrderRepository,
 )
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
-from zippo.shared.domain.exceptions import NotFoundError, ValidationError
+from zippo.shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
 from zippo.shared.infrastructure.uploads import (
     PROOF_IMAGE_TYPES,
     resolve_uploaded_file,
@@ -167,6 +168,7 @@ async def get_order_service(
 
 class CreateOrderRequest(BaseModel):
     product_id: UUID
+    gift_request_id: UUID | None = None
     quantity: int = Field(default=1, gt=0)
     payer_mode: PayerMode
     delivery_fee_centavos: int = Field(default=6000, ge=0)
@@ -464,6 +466,12 @@ async def create_cod_order(
     existing_order = await service._orders.get_by_idempotency_key(idempotency_key)
     if existing_order is not None:
         return (await _enrich_orders([existing_order], session, include_buyer_pin=True))[0]
+    if payload.gift_request_id is not None:
+        gift_request = await session.get(GiftRequestORM, payload.gift_request_id)
+        if gift_request is None:
+            raise NotFoundError("Recommendation session not found")
+        if gift_request.buyer_id is not None and gift_request.buyer_id != principal.user_id:
+            raise ForbiddenError("Recommendation session belongs to another buyer")
     _, runtime_config = await load_active_config_payload(session)
     fee_rules = runtime_config.get("delivery_fee_rules", {})
     if not isinstance(fee_rules, dict):
@@ -513,6 +521,7 @@ async def create_cod_order(
         expected_recipient_code=payload.expected_recipient_code,
         budget_max_centavos=payload.budget_max_centavos,
         recipient_accepted_cod=payload.recipient_accepted_cod,
+        gift_request_id=payload.gift_request_id,
     )
     return (await _enrich_orders([order], session, include_buyer_pin=True))[0]
 

@@ -34,6 +34,7 @@ export function GiftWizard() {
   const [address, setAddress] = useState("");
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [submitting, setSubmitting] = useState(false);
+  const [formStartedAt] = useState(() => new Date().toISOString());
 
   const handleFinish = async () => {
     setSubmitting(true);
@@ -45,6 +46,7 @@ export function GiftWizard() {
         area,
         slot,
         address: address.trim() || undefined,
+        formStartedAt,
       });
       router.push("/app/recommendations");
     } catch (err) {
