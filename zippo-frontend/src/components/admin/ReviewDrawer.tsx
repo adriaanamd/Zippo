@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { resolveMediaUrl } from "@/lib/api/client";
 import type { AdminDocumentDTO } from "@/components/admin/AdminPortal";
 import {
   buttonClass,
@@ -19,7 +20,9 @@ type ReviewDrawerProps = {
   documents: AdminDocumentDTO[];
   busy?: boolean;
   onClose: () => void;
-  onApprove: () => void;
+  onApprove: (reason: string) => void;
+  onReject?: (reason: string) => void;
+  onSuspend?: (reason: string) => void;
 };
 
 export function ReviewDrawer({
@@ -30,9 +33,12 @@ export function ReviewDrawer({
   busy = false,
   onClose,
   onApprove,
+  onReject,
+  onSuspend,
 }: ReviewDrawerProps) {
   const [reason, setReason] = useState("");
   const alreadyApproved = status === "approved" || status === "verified";
+  const isSuspended = status === "suspended";
 
   return (
     <div className={drawerClass}>
@@ -60,7 +66,7 @@ export function ReviewDrawer({
                   </small>
                 </span>
                 <a
-                  href={doc.file_url}
+                  href={resolveMediaUrl(doc.file_url) ?? doc.file_url}
                   target="_blank"
                   rel="noreferrer"
                   className="text-[7px] font-bold text-burgundy"
@@ -85,8 +91,26 @@ export function ReviewDrawer({
         <button className={buttonClass({ variant: "secondary" })} onClick={onClose}>
           Close
         </button>
+        {onReject && status !== "rejected" && !alreadyApproved && (
+          <button
+            className={buttonClass({ variant: "secondary" })}
+            disabled={busy}
+            onClick={() => onReject(reason)}
+          >
+            Request changes
+          </button>
+        )}
+        {onSuspend && alreadyApproved && !isSuspended && (
+          <button
+            className={buttonClass({ variant: "secondary" })}
+            disabled={busy}
+            onClick={() => onSuspend(reason)}
+          >
+            Suspend
+          </button>
+        )}
         {!alreadyApproved && (
-          <button className={buttonClass()} disabled={busy} onClick={onApprove}>
+          <button className={buttonClass()} disabled={busy} onClick={() => onApprove(reason)}>
             {busy ? "Approving…" : `Approve ${type}`}
           </button>
         )}

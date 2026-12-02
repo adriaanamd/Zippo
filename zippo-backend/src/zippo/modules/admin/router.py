@@ -30,6 +30,7 @@ from zippo.modules.cash.infrastructure.repositories import (
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorDocumentORM
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
+    SqlAlchemyVendorDocumentRepository,
     SqlAlchemyVendorRepository,
 )
 from zippo.modules.dispatch.infrastructure.models import (
@@ -70,6 +71,7 @@ def get_admin_service(
         configs=SqlAlchemyConfigVersionRepository(session),
         flags=SqlAlchemyFeatureFlagRepository(session),
         vendors=SqlAlchemyVendorRepository(session),
+        vendor_docs=SqlAlchemyVendorDocumentRepository(session),
         products=SqlAlchemyProductRepository(session),
         riders=SqlAlchemyRiderRepository(session),
         orders=SqlAlchemyOrderRepository(session),
@@ -113,13 +115,52 @@ class CustomerStatusRequest(BaseModel):
     is_active: bool
 
 
+class VendorReviewRequest(BaseModel):
+    reason: str = ""
+
+
 @router.post("/vendors/{vendor_id}/approve")
 async def approve_vendor(
     vendor_id: UUID,
+    payload: VendorReviewRequest | None = None,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, str]:
-    vendor = await service.approve_vendor(actor_id=principal.user_id, vendor_id=vendor_id)
+    vendor = await service.approve_vendor(
+        actor_id=principal.user_id,
+        vendor_id=vendor_id,
+        reason=payload.reason if payload else "",
+    )
+    return {"id": str(vendor.id), "approval_status": vendor.approval_status.value}
+
+
+@router.post("/vendors/{vendor_id}/reject")
+async def reject_vendor(
+    vendor_id: UUID,
+    payload: VendorReviewRequest | None = None,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, str]:
+    vendor = await service.reject_vendor(
+        actor_id=principal.user_id,
+        vendor_id=vendor_id,
+        reason=payload.reason if payload else "",
+    )
+    return {"id": str(vendor.id), "approval_status": vendor.approval_status.value}
+
+
+@router.post("/vendors/{vendor_id}/suspend")
+async def suspend_vendor(
+    vendor_id: UUID,
+    payload: VendorReviewRequest | None = None,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    service: AdminService = Depends(get_admin_service),
+) -> dict[str, str]:
+    vendor = await service.suspend_vendor(
+        actor_id=principal.user_id,
+        vendor_id=vendor_id,
+        reason=payload.reason if payload else "",
+    )
     return {"id": str(vendor.id), "approval_status": vendor.approval_status.value}
 
 

@@ -43,16 +43,23 @@ export function AdminVendorsTab({
   });
   const selected = vendors.find((v) => v.id === selectedId) ?? null;
 
-  const handleApprove = async () => {
+  const runVendorDecision = async (
+    action: "approve" | "reject" | "suspend",
+    reason: string,
+    notice: string,
+  ) => {
     if (!selected) return;
     setBusy(true);
     try {
-      await apiFetch(`/v1/admin/vendors/${selected.id}/approve`, { method: "POST" });
-      showNotice(`${selected.shop_name} approved.`);
+      await apiFetch(`/v1/admin/vendors/${selected.id}/${action}`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      showNotice(`${selected.shop_name} ${notice}`);
       setSelectedId(null);
       await onRefresh();
     } catch (err) {
-      showNotice(err instanceof ApiClientError ? err.message : "Failed to approve vendor.");
+      showNotice(err instanceof ApiClientError ? err.message : `Failed to ${action} vendor.`);
     } finally {
       setBusy(false);
     }
@@ -132,7 +139,9 @@ export function AdminVendorsTab({
           documents={selected.documents}
           busy={busy}
           onClose={() => setSelectedId(null)}
-          onApprove={() => void handleApprove()}
+          onApprove={(reason) => void runVendorDecision("approve", reason, "approved.")}
+          onReject={(reason) => void runVendorDecision("reject", reason, "returned for updates.")}
+          onSuspend={(reason) => void runVendorDecision("suspend", reason, "suspended.")}
         />
       )}
     </>

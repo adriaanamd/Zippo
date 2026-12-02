@@ -14,6 +14,7 @@ from zippo.shared.domain.value_objects import GeoPoint, Money
 class VendorApprovalStatus(StrEnum):
     PENDING_REVIEW = "pending_review"
     APPROVED = "approved"
+    REJECTED = "rejected"
     SUSPENDED = "suspended"
 
 
@@ -81,6 +82,9 @@ class Vendor:
 
     def approve(self) -> None:
         self.approval_status = VendorApprovalStatus.APPROVED
+
+    def reject(self) -> None:
+        self.approval_status = VendorApprovalStatus.REJECTED
 
     def suspend(self) -> None:
         self.approval_status = VendorApprovalStatus.SUSPENDED

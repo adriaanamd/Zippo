@@ -16,8 +16,12 @@ from zippo.modules.admin.domain import (
 )
 from zippo.modules.cash.domain.models import CashRemittance
 from zippo.modules.cash.domain.ports import CashRemittanceRepository
-from zippo.modules.catalog.domain.models import Product, Vendor
-from zippo.modules.catalog.domain.ports import ProductRepository, VendorRepository
+from zippo.modules.catalog.domain.models import Product, Vendor, VendorApprovalStatus
+from zippo.modules.catalog.domain.ports import (
+    ProductRepository,
+    VendorDocumentRepository,
+    VendorRepository,
+)
 from zippo.modules.dispatch.application.use_cases import DispatchService
 from zippo.modules.dispatch.domain.models import Rider
 from zippo.modules.dispatch.domain.ports import RiderRepository
@@ -44,11 +48,13 @@ class AdminService:
         dispatch: DispatchService,
         clock: Clock,
         ids: IdGenerator,
+        vendor_docs: VendorDocumentRepository | None = None,
     ) -> None:
         self._audit = audit_logs
         self._configs = configs
         self._flags = flags
         self._vendors = vendors
+        self._vendor_docs = vendor_docs
         self._products = products
         self._riders = riders
         self._orders = orders
@@ -57,20 +63,91 @@ class AdminService:
         self._clock = clock
         self._ids = ids
 
-    async def approve_vendor(self, *, actor_id: UUID, vendor_id: UUID) -> Vendor:
+    async def approve_vendor(
+        self,
+        *,
+        actor_id: UUID,
+        vendor_id: UUID,
+        reason: str = "",
+    ) -> Vendor:
         vendor = await self._vendors.get_by_id(vendor_id)
         if vendor is None:
             raise NotFoundError("Vendor not found")
         before = {"approval_status": vendor.approval_status.value}
         vendor.approve()
         await self._vendors.save(vendor)
+        if self._vendor_docs is not None:
+            for doc in await self._vendor_docs.list_by_vendor(vendor.id):
+                if doc.status != VendorApprovalStatus.APPROVED:
+                    doc.status = VendorApprovalStatus.APPROVED
+                    await self._vendor_docs.save(doc)
+        after: dict[str, Any] = {"approval_status": vendor.approval_status.value}
+        if reason.strip():
+            after["reason"] = reason.strip()
         await self._log(
             actor_id=actor_id,
             action="vendor.approve",
             target_type="vendor",
             target_id=str(vendor.id),
             before=before,
-            after={"approval_status": vendor.approval_status.value},
+            after=after,
+        )
+        return vendor
+
+    async def reject_vendor(
+        self,
+        *,
+        actor_id: UUID,
+        vendor_id: UUID,
+        reason: str = "",
+    ) -> Vendor:
+        vendor = await self._vendors.get_by_id(vendor_id)
+        if vendor is None:
+            raise NotFoundError("Vendor not found")
+        before = {"approval_status": vendor.approval_status.value}
+        vendor.reject()
+        await self._vendors.save(vendor)
+        if self._vendor_docs is not None:
+            for doc in await self._vendor_docs.list_by_vendor(vendor.id):
+                if doc.status == VendorApprovalStatus.PENDING_REVIEW:
+                    doc.status = VendorApprovalStatus.REJECTED
+                    await self._vendor_docs.save(doc)
+        after: dict[str, Any] = {"approval_status": vendor.approval_status.value}
+        if reason.strip():
+            after["reason"] = reason.strip()
+        await self._log(
+            actor_id=actor_id,
+            action="vendor.reject",
+            target_type="vendor",
+            target_id=str(vendor.id),
+            before=before,
+            after=after,
+        )
+        return vendor
+
+    async def suspend_vendor(
+        self,
+        *,
+        actor_id: UUID,
+        vendor_id: UUID,
+        reason: str = "",
+    ) -> Vendor:
+        vendor = await self._vendors.get_by_id(vendor_id)
+        if vendor is None:
+            raise NotFoundError("Vendor not found")
+        before = {"approval_status": vendor.approval_status.value}
+        vendor.suspend()
+        await self._vendors.save(vendor)
+        after: dict[str, Any] = {"approval_status": vendor.approval_status.value}
+        if reason.strip():
+            after["reason"] = reason.strip()
+        await self._log(
+            actor_id=actor_id,
+            action="vendor.suspend",
+            target_type="vendor",
+            target_id=str(vendor.id),
+            before=before,
+            after=after,
         )
         return vendor
 
