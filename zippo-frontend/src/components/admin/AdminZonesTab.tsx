@@ -16,6 +16,30 @@ import {
 import { DeliveryMap } from "@/components/ui/DeliveryMap";
 import { StatusPill } from "@/components/ui/StatusPill";
 
+const DEFAULT_POLYGON = [
+  [14.825, 120.275],
+  [14.845, 120.275],
+  [14.845, 120.295],
+  [14.825, 120.295],
+];
+
+function parsePolygonCoordinates(raw: string): Array<[number, number]> {
+  const parsed: unknown = JSON.parse(raw);
+  if (
+    !Array.isArray(parsed) ||
+    parsed.length < 3 ||
+    !parsed.every(
+      (point) =>
+        Array.isArray(point) &&
+        point.length === 2 &&
+        point.every((coordinate) => typeof coordinate === "number" && Number.isFinite(coordinate)),
+    )
+  ) {
+    throw new Error("Enter a polygon as at least three [latitude, longitude] pairs.");
+  }
+  return parsed as Array<[number, number]>;
+}
+
 export function AdminZonesTab({
   zones,
   onRefresh,
@@ -27,6 +51,7 @@ export function AdminZonesTab({
   const [selectedId, setSelectedId] = useState<string>(zones[0]?.id ?? "");
   const [newName, setNewName] = useState("");
   const [newFeePhp, setNewFeePhp] = useState(70);
+  const [newPolygon, setNewPolygon] = useState(JSON.stringify(DEFAULT_POLYGON, null, 2));
   const [creating, setCreating] = useState(false);
 
   const selectedZone = zones.find((z) => z.id === selectedId) ?? zones[0] ?? null;
@@ -48,24 +73,26 @@ export function AdminZonesTab({
     if (!newName.trim()) return;
     setCreating(true);
     try {
+      const polygon = parsePolygonCoordinates(newPolygon);
       await apiFetch("/v1/admin/zones", {
         method: "POST",
         body: JSON.stringify({
           name: newName.trim(),
           base_fee_centavos: Math.round(newFeePhp * 100),
-          polygon: [
-            [14.825, 120.275],
-            [14.845, 120.275],
-            [14.845, 120.295],
-            [14.825, 120.295],
-          ],
+          polygon,
         }),
       });
       setNewName("");
       showNotice("Service zone created.");
       await onRefresh();
     } catch (err) {
-      showNotice(err instanceof ApiClientError ? err.message : "Failed to create zone.");
+      showNotice(
+        err instanceof Error && !(err instanceof ApiClientError)
+          ? err.message
+          : err instanceof ApiClientError
+            ? err.message
+            : "Failed to create zone.",
+      );
     } finally {
       setCreating(false);
     }
@@ -136,6 +163,15 @@ export function AdminZonesTab({
             type="number"
             value={newFeePhp}
             onChange={(e) => setNewFeePhp(Number(e.target.value))}
+          />
+        </label>
+        <label className={fieldLabelClass}>
+          Polygon coordinates (latitude, longitude)
+          <textarea
+            className={`${fieldInputClass} min-h-[120px] font-mono text-[8px]`}
+            value={newPolygon}
+            onChange={(e) => setNewPolygon(e.target.value)}
+            spellCheck={false}
           />
         </label>
         <button
