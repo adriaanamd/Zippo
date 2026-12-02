@@ -43,6 +43,45 @@ export function AdminOverviewTab({ overview, onNavigateTab }: AdminOverviewTabPr
     },
   ];
 
+  const timeToOrder = metrics.median_time_to_order_seconds;
+  const performanceStats: StatMetric[] = [
+    {
+      label: "Recommendation conversion",
+      value: `${(metrics.recommendation_conversion_rate * 100).toFixed(1)}%`,
+      note: `${metrics.recommendation_sessions} recommendation session(s)`,
+    },
+    {
+      label: "Top-three click-through",
+      value: `${(metrics.top_three_click_through_rate * 100).toFixed(1)}%`,
+      note: "Sessions with a click on a top-three pick",
+    },
+    {
+      label: "Median time to order",
+      value:
+        timeToOrder === null
+          ? "—"
+          : timeToOrder < 60
+            ? `${Math.round(timeToOrder)} sec`
+            : `${(timeToOrder / 60).toFixed(1)} min`,
+      note: "Form start to first attributed order",
+    },
+    {
+      label: "Budget violations",
+      value: String(metrics.budget_violations),
+      note: "Recommended products above budget",
+    },
+    {
+      label: "Rider utilization",
+      value: `${(metrics.rider_utilization * 100).toFixed(1)}%`,
+      note: "Delivery minutes / online shift minutes",
+    },
+    {
+      label: "Vendor-caused cancellation",
+      value: `${(metrics.vendor_cancellation_rate * 100).toFixed(1)}%`,
+      note: "Vendor cancellations / placed orders",
+    },
+  ];
+
   const pins: GeoMapPin[] = [
     ...riders
       .filter((r) => r.online)
@@ -76,6 +115,19 @@ export function AdminOverviewTab({ overview, onNavigateTab }: AdminOverviewTabPr
           <StatCard key={stat.label} compact {...stat} />
         ))}
       </div>
+      <section className={`${dataCardClass} mb-[18px]`}>
+        <div className={cardHeadingClass}>
+          <div>
+            <span className={eyebrowClass()}>Success metrics · all recorded data</span>
+            <h2 className="m-0 text-[23px]">Marketplace performance</h2>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-[13px] max-tablet:grid-cols-2 max-mobile:grid-cols-1">
+          {performanceStats.map((stat) => (
+            <StatCard key={stat.label} compact {...stat} />
+          ))}
+        </div>
+      </section>
       <div className="grid grid-cols-[1.35fr_1fr] gap-[18px] max-tablet:grid-cols-1 max-mobile:grid-cols-1">
         <section className={dataCardClass}>
           <div className={cardHeadingClass}>
