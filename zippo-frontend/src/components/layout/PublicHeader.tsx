@@ -28,6 +28,9 @@ export function PublicHeader() {
         <button className={NAV_LINK_CLASS} onClick={() => router.push("/rider/dashboard")}>
           Become a rider
         </button>
+        <button className={NAV_LINK_CLASS} onClick={() => router.push("/admin/dashboard")}>
+          Operations
+        </button>
       </nav>
       <div className="flex items-center gap-3">
         <button

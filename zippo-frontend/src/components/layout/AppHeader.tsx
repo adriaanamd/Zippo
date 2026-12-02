@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { Role } from "@/types/role";
+import { getAvailableWorkspaces } from "@/lib/auth/workspaces";
 import { useAuth } from "@/providers/AuthProvider";
 import { useCart } from "@/providers/CartProvider";
 import { Brand } from "@/components/ui/Brand";
@@ -18,6 +19,8 @@ export function AppHeader({ role }: { role: Role }) {
   const router = useRouter();
   const { user } = useAuth();
   const { quantity } = useCart();
+  const workspaces = user ? getAvailableWorkspaces(user.roles) : [];
+  const canSwitchFromCurrent = workspaces.some((workspace) => workspace.role === role);
   const initials = user?.full_name
     ? user.full_name
         .split(/\s+/)
@@ -52,6 +55,26 @@ export function AppHeader({ role }: { role: Role }) {
         )}
       </nav>
       <div className="flex items-center gap-[13px] max-mobile:ml-auto">
+        {canSwitchFromCurrent && workspaces.length > 1 && (
+          <label>
+            <span className="sr-only">Switch workspace</span>
+            <select
+              aria-label="Switch workspace"
+              className="max-w-[150px] rounded-[8px] border border-white/30 bg-transparent px-2 py-2 text-[10px] text-white outline-none max-mobile:max-w-[112px] [&_option]:text-ink"
+              value={role}
+              onChange={(event) => {
+                const workspace = workspaces.find((item) => item.role === event.target.value);
+                if (workspace) router.push(workspace.href);
+              }}
+            >
+              {workspaces.map((workspace) => (
+                <option key={workspace.role} value={workspace.role}>
+                  {workspace.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {role === "buyer" && (
           <button
             className="rounded-[8px] border border-white/30 bg-transparent px-[11px] py-2 text-[11px] text-white"
