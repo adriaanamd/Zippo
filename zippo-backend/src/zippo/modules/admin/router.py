@@ -5,8 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 import math
 from statistics import median
-from typing import Literal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -33,7 +32,12 @@ from zippo.modules.cash.infrastructure.repositories import (
     SqlAlchemyVendorPayoutRepository,
 )
 from zippo.modules.cash.presentation.router import get_cash_service
-from zippo.modules.catalog.infrastructure.models import ProductORM, VendorDocumentORM
+from zippo.modules.catalog.infrastructure.models import (
+    ProductORM,
+    VendorDocumentORM,
+    VendorMemberORM,
+    VendorORM,
+)
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorDocumentRepository,
@@ -43,6 +47,7 @@ from zippo.modules.dispatch.infrastructure.models import (
     DeliveryAssignmentORM,
     RiderDocumentORM,
     RiderLocationORM,
+    RiderORM,
     RiderShiftORM,
     ServiceZoneORM,
 )
@@ -61,7 +66,14 @@ from zippo.modules.intelligence.infrastructure.repositories import (
     RecommendationRunORM,
     SqlAlchemyRecommendationRunRepository,
 )
-from zippo.modules.notifications.infrastructure import NotificationORM
+from zippo.modules.notifications.application import NotificationService
+from zippo.modules.notifications.domain import NotificationChannel, NotificationStatus
+from zippo.modules.notifications.infrastructure import (
+    NotificationORM,
+    PostgresJobQueueAdapter,
+    SqlAlchemyNotificationRepository,
+    StubNotificationSender,
+)
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.modules.orders.infrastructure.models import OrderEventORM, OrderORM
 from zippo.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
@@ -317,8 +329,8 @@ class OrderNoteRequest(BaseModel):
 
 
 class AdminNotificationRequest(BaseModel):
-    audience: str
-    message: str
+    audience: Literal["All online riders", "Active vendors", "Buyer accounts"]
+    message: str = Field(min_length=1, max_length=500)
 
 
 class CustomerStatusRequest(BaseModel):
@@ -1238,47 +1250,101 @@ async def list_admin_notifications(
 @router.post("/notifications", status_code=201)
 async def send_admin_notification(
     payload: AdminNotificationRequest,
+    request: Request,
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     session: AsyncSession = Depends(get_db_session),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, object]:
-    all_users = (await session.execute(select(UserORM))).scalars().all()
-    aud = payload.audience.lower()
-    if "rider" in aud:
-        targets = [u for u in all_users if any(r.role == UserRole.RIDER.value for r in u.roles)]
-    elif "vendor" in aud:
-        vendor_roles = {UserRole.VENDOR_OWNER.value, UserRole.VENDOR_STAFF.value}
-        targets = [u for u in all_users if any(r.role in vendor_roles for r in u.roles)]
+    if payload.audience == "All online riders":
+        online_rider_ids = select(RiderShiftORM.rider_id).where(RiderShiftORM.ended_at.is_(None))
+        target_ids = set(
+            (
+                await session.execute(
+                    select(RiderORM.user_id).where(
+                        RiderORM.id.in_(online_rider_ids),
+                        RiderORM.verification_status == "verified",
+                    )
+                )
+            ).scalars().all()
+        )
+    elif payload.audience == "Active vendors":
+        active_vendor_ids = select(VendorORM.id).where(
+            VendorORM.approval_status == "approved",
+            VendorORM.is_open.is_(True),
+        )
+        owner_ids = (
+            await session.execute(
+                select(VendorORM.owner_user_id).where(VendorORM.id.in_(active_vendor_ids))
+            )
+        ).scalars().all()
+        member_ids = (
+            await session.execute(
+                select(VendorMemberORM.user_id).where(VendorMemberORM.vendor_id.in_(active_vendor_ids))
+            )
+        ).scalars().all()
+        target_ids = set(owner_ids) | set(member_ids)
     else:
-        targets = [u for u in all_users if any(r.role == UserRole.BUYER.value for r in u.roles)]
-    if not targets:
-        targets = [all_users[0]] if all_users else []
-
-    now = datetime.now(UTC)
-    created_count = 0
-    for target in targets[:10]:
-        session.add(
-            NotificationORM(
-                id=uuid7(),
-                user_id=target.id,
-                channel="push",
-                template=f"ops.broadcast.{payload.audience.lower().replace(' ', '_')}",
-                status="delivered",
-                payload={"audience": payload.audience, "message": payload.message},
-                created_at=now,
+        target_ids = set(
+            (
+                await session.execute(
+                    select(UserRoleORM.user_id).where(UserRoleORM.role == UserRole.BUYER.value)
+                )
+            ).scalars().all()
+        )
+    targets = (
+        (
+            await session.execute(
+                select(UserORM).where(UserORM.id.in_(target_ids), UserORM.is_active.is_(True))
             )
         )
-        created_count += 1
-    await session.flush()
+        .scalars()
+        .all()
+        if target_ids
+        else []
+    )
+    sender = getattr(request.app.state, "notification_sender", None) or StubNotificationSender()
+    notification_service = NotificationService(
+        repo=SqlAlchemyNotificationRepository(session),
+        sender=sender,
+        jobs=PostgresJobQueueAdapter(session),
+        clock=SystemClock(),
+        ids=Uuid7Generator(),
+    )
+    template = f"ops.broadcast.{payload.audience.lower().replace(' ', '_')}"
+    status_counts: dict[str, int] = {}
+    for target in targets:
+        record = await notification_service.send_transactional(
+            user_id=target.id,
+            channel=NotificationChannel.PUSH,
+            template=template,
+            payload={"audience": payload.audience, "message": payload.message.strip()},
+        )
+        status_counts[record.status.value] = status_counts.get(record.status.value, 0) + 1
+        if record.status == NotificationStatus.RETRYING:
+            await notification_service.enqueue_notification_job(
+                user_id=target.id,
+                channel=NotificationChannel.PUSH,
+                template=template,
+                payload={"audience": payload.audience, "message": payload.message.strip()},
+                dedupe_key=f"admin-broadcast:{record.id}",
+            )
     await service._log(
         actor_id=principal.user_id,
         action="notification.broadcast",
         target_type="notification_audience",
         target_id=payload.audience,
         before=None,
-        after={"queued_count": created_count, "message": payload.message},
+        after={
+            "attempted_count": len(targets),
+            "status_counts": status_counts,
+            "message": payload.message.strip(),
+        },
     )
-    return {"queued_count": created_count, "audience": payload.audience}
+    return {
+        "recipient_count": len(targets),
+        "audience": payload.audience,
+        "status_counts": status_counts,
+    }
 
 
 @router.post("/orders/{order_id}/note", status_code=201)

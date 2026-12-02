@@ -42,12 +42,22 @@ export function AdminNotificationsTab() {
     if (!message.trim()) return;
     setSending(true);
     try {
-      const res = await apiFetch<{ queued_count: number }>("/v1/admin/notifications", {
+      const res = await apiFetch<{
+        recipient_count: number;
+        status_counts: Record<string, number>;
+      }>("/v1/admin/notifications", {
         method: "POST",
         body: JSON.stringify({ audience, message: message.trim() }),
       });
       setMessage("");
-      showNotice(`Recorded notification for ${res.queued_count} recipient(s).`);
+      const outcomes = Object.entries(res.status_counts)
+        .map(([status, count]) => `${count} ${status}`)
+        .join(", ");
+      showNotice(
+        res.recipient_count === 0
+          ? `No eligible recipients in ${res.audience}.`
+          : `Notification outcomes for ${res.recipient_count} recipient(s): ${outcomes}.`,
+      );
       await loadNotifications();
     } catch (err) {
       showNotice(err instanceof ApiClientError ? err.message : "Failed to send notification.");
