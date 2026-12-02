@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent } from "react";
 import { ApiClientError, apiFetch, resolveMediaUrl } from "@/lib/api/client";
+import { VENDOR_COPY, type VendorLocale } from "@/lib/i18n/vendor";
 import { useNotice } from "@/providers/NoticeProvider";
 import type {
   VendorDocumentDTO,
@@ -34,6 +35,7 @@ type VendorStoreTabProps = {
   vendor: VendorProfileDTO;
   documents: VendorDocumentDTO[];
   storeOpen: boolean;
+  locale?: VendorLocale;
   onToggleStore: () => void;
   onSaved: () => Promise<void>;
 };
@@ -42,10 +44,12 @@ export function VendorStoreTab({
   vendor,
   documents,
   storeOpen,
+  locale = "en",
   onToggleStore,
   onSaved,
 }: VendorStoreTabProps) {
   const { showNotice } = useNotice();
+  const t = VENDOR_COPY[locale].store;
   const [shopName, setShopName] = useState(vendor.shop_name);
   const [area, setArea] = useState(vendor.area);
   const [description, setDescription] = useState(vendor.description);
@@ -264,7 +268,7 @@ export function VendorStoreTab({
           disabled={saving}
           onClick={() => void handleSave()}
         >
-          {saving ? "Saving…" : "Save store profile"}
+          {saving ? "Saving…" : t.saveProfile}
         </button>
         <hr className="my-[22px] border-0 border-t border-line" />
         <span className={eyebrowClass()}>Shop logo</span>
@@ -342,7 +346,7 @@ export function VendorStoreTab({
           disabled={savingHours}
           onClick={() => void handleSaveHours()}
         >
-          {savingHours ? "Saving hours…" : "Save operating hours"}
+          {savingHours ? "Saving hours…" : t.saveHours}
         </button>
       </section>
       <aside className={dataCardClass}>
@@ -361,7 +365,7 @@ export function VendorStoreTab({
             }`}
           />
           <div className="flex flex-col text-[10px]">
-            <strong>{storeOpen ? "Open for orders" : "Temporarily paused"}</strong>
+            <strong>{storeOpen ? t.openForOrders : t.temporarilyPaused}</strong>
             <span className={`mt-[3px] text-[8px] ${storeOpen ? "text-[#5b7464]" : "text-muted"}`}>
               {storeOpen
                 ? `${vendor.hourly_capacity} orders/hour capacity`
@@ -373,7 +377,7 @@ export function VendorStoreTab({
           className={buttonClass({ variant: "secondary", full: true })}
           onClick={onToggleStore}
         >
-          {storeOpen ? "Pause store" : "Reopen store"}
+          {storeOpen ? t.pauseStore : t.reopenStore}
         </button>
         <hr className="my-[22px] border-0 border-t border-line" />
         <h3>Verification ({vendor.approval_status.replaceAll("_", " ")})</h3>

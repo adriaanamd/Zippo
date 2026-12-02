@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { BackendOrder } from "@/lib/api/client";
 import { peso } from "@/lib/format/currency";
+import { VENDOR_COPY, type VendorLocale } from "@/lib/i18n/vendor";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
   buttonClass,
@@ -18,6 +19,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 
 type VendorOrderInboxProps = {
   orders: BackendOrder[];
+  locale?: VendorLocale;
   onTransition: (orderId: string, status: string, reason?: string) => Promise<void>;
 };
 
@@ -57,8 +59,13 @@ function formatCountdown(deadlineIso: string | null | undefined, nowMs: number):
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps) {
+export function VendorOrderInbox({
+  orders,
+  locale = "en",
+  onTransition,
+}: VendorOrderInboxProps) {
   const { showNotice } = useNotice();
+  const t = VENDOR_COPY[locale].inbox;
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
@@ -107,8 +114,8 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
     <section className={dataCardClass}>
       <div className={cardHeadingClass}>
         <div>
-          <span className={eyebrowClass()}>Order inbox</span>
-          <h2 className="m-0 text-[23px]">Needs action</h2>
+          <span className={eyebrowClass()}>{t.eyebrow}</span>
+          <h2 className="m-0 text-[23px]">{t.title}</h2>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -116,7 +123,7 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
             className={rowActionClass}
             onClick={() => setSoundEnabled((prev) => !prev)}
           >
-            {soundEnabled ? "Sound on" : "Muted"}
+            {soundEnabled ? t.soundOn : t.muted}
           </button>
           <span className={countBadgeClass}>{awaiting.length}</span>
         </div>
@@ -126,10 +133,10 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
           <div className="flex justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <StatusPill urgent>Awaiting acceptance</StatusPill>
+                <StatusPill urgent>{t.awaiting}</StatusPill>
                 {countdown && (
                   <span className="rounded-full bg-[#fff2dc] px-2 py-0.5 text-[9px] font-bold text-[#8b5808]">
-                    Accept within {countdown}
+                    {t.acceptWithin} {countdown}
                   </span>
                 )}
               </div>
@@ -173,7 +180,7 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
                   type="button"
                   onClick={() => setRejectingId(null)}
                 >
-                  Back
+                  {t.back}
                 </button>
                 <button
                   className={buttonClass({ size: "compact" })}
@@ -182,7 +189,7 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
                     void runAction(featured.id, "cancelled", rejectReason.trim())
                   }
                 >
-                  Confirm reject
+                  {t.confirmReject}
                 </button>
               </div>
             </div>
@@ -196,21 +203,21 @@ export function VendorOrderInbox({ orders, onTransition }: VendorOrderInboxProps
                   setRejectReason("");
                 }}
               >
-                Reject with reason
+                {t.reject}
               </button>
               <button
                 className={buttonClass({ size: "compact" })}
                 disabled={busyId === featured.id}
                 onClick={() => void runAction(featured.id, "accepted", "Accepted in vendor portal")}
               >
-                Accept order
+                {t.accept}
               </button>
             </div>
           )}
         </div>
       ) : (
         <p className="rounded-[10px] border border-dashed border-line p-4 text-[10px] text-muted">
-          No orders awaiting acceptance right now.
+          {t.empty}
         </p>
       )}
       {orders.slice(0, 4).map((order) => (

@@ -4,6 +4,7 @@ import { useState, type ChangeEvent } from "react";
 import { ApiClientError, apiFetch, resolveMediaUrl, type BackendProduct } from "@/lib/api/client";
 import { GIFT_CATEGORIES, OCCASION_OPTIONS, RELATIONSHIP_OPTIONS } from "@/lib/constants/zippo";
 import { peso } from "@/lib/format/currency";
+import { VENDOR_COPY, type VendorLocale } from "@/lib/i18n/vendor";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
   buttonClass,
@@ -20,6 +21,7 @@ import { GiftVisual } from "@/components/ui/GiftVisual";
 
 type VendorProductsTabProps = {
   products: BackendProduct[];
+  locale?: VendorLocale;
   onRefresh: () => Promise<void>;
 };
 
@@ -28,8 +30,13 @@ const CSV_TEMPLATE =
   "name,category,price_php,lead_time_minutes,stock_qty,tier,is_food,allergen_info,occasion_tags,recipient_tags,style_tags,description\n" +
   'Ube Bento Cake,Cakes,450,90,8,standard,true,"Contains wheat, dairy, eggs",Birthday|Anniversary,Close friend|Partner,sweet|artisan,Mini ube chiffon bento cake\n';
 
-export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProps) {
+export function VendorProductsTab({
+  products,
+  locale = "en",
+  onRefresh,
+}: VendorProductsTabProps) {
   const { showNotice } = useNotice();
+  const t = VENDOR_COPY[locale].products;
   const [filter, setFilter] = useState<"active" | "out" | "archived">("active");
   const [editingProduct, setEditingProduct] = useState<BackendProduct | null>(null);
   const [creating, setCreating] = useState(false);
@@ -237,19 +244,19 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
             className={segmentedButtonClass(filter === "active")}
             onClick={() => setFilter("active")}
           >
-            In stock ({activeItems.length})
+            {t.inStock} ({activeItems.length})
           </button>
           <button
             className={segmentedButtonClass(filter === "out")}
             onClick={() => setFilter("out")}
           >
-            Out of stock ({outItems.length})
+            {t.outOfStock} ({outItems.length})
           </button>
           <button
             className={segmentedButtonClass(filter === "archived")}
             onClick={() => setFilter("archived")}
           >
-            Archived ({archivedItems.length})
+            {t.archived} ({archivedItems.length})
           </button>
         </div>
         <div className="flex items-center gap-2">
@@ -262,10 +269,10 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
               setImportingCsv(true);
             }}
           >
-            Import CSV
+            {t.importCsv}
           </button>
           <button className={buttonClass()} onClick={openCreate}>
-            Add product
+            {t.addProduct}
           </button>
         </div>
       </div>

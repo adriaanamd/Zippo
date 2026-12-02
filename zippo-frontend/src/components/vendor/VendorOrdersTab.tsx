@@ -4,6 +4,7 @@ import { useState } from "react";
 import { apiFetch, type BackendOrder } from "@/lib/api/client";
 import type { VendorProfileDTO } from "@/components/vendor/VendorPortal";
 import { peso } from "@/lib/format/currency";
+import { VENDOR_COPY, type VendorLocale } from "@/lib/i18n/vendor";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
   buttonClass,
@@ -57,12 +58,20 @@ function nextTargetStatus(current: string): { status: string; label: string } | 
 type VendorOrdersTabProps = {
   vendor: VendorProfileDTO;
   orders: BackendOrder[];
+  locale?: VendorLocale;
   onTransition: (orderId: string, status: string, reason?: string) => Promise<void>;
   onRefresh?: () => Promise<void>;
 };
 
-export function VendorOrdersTab({ vendor, orders, onTransition, onRefresh }: VendorOrdersTabProps) {
+export function VendorOrdersTab({
+  vendor,
+  orders,
+  locale = "en",
+  onTransition,
+  onRefresh,
+}: VendorOrdersTabProps) {
   const { showNotice } = useNotice();
+  const t = VENDOR_COPY[locale].orders;
   const [filter, setFilter] = useState<string>("All");
   const [query, setQuery] = useState("");
   const [selectedOrder, setSelectedOrder] = useState<BackendOrder | null>(null);
@@ -196,7 +205,13 @@ export function VendorOrdersTab({ vendor, orders, onTransition, onRefresh }: Ven
                     className={rowActionClass}
                     onClick={() => setSelectedOrder(row)}
                   >
-                    {next ? next.label : "Inspect"}
+                    {next
+                      ? next.status === "accepted"
+                        ? t.accept
+                        : next.status === "preparing"
+                          ? t.startPreparing
+                          : t.markReady
+                      : t.inspect}
                   </button>
                 </div>
               );

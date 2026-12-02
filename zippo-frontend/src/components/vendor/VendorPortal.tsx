@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StatMetric } from "@/types/vendor";
 import { VENDOR_TABS } from "@/lib/constants/zippo";
+import { VENDOR_COPY, VENDOR_LOCALE_KEY, type VendorLocale } from "@/lib/i18n/vendor";
 import {
   ApiClientError,
   apiFetch,
@@ -97,8 +98,23 @@ export type VendorPayoutSummaryDTO = {
 export function VendorPortal() {
   const router = useRouter();
   const [tab, setTab] = useState("Overview");
+  const [locale, setLocale] = useState<VendorLocale>("en");
   const [vendor, setVendor] = useState<VendorProfileDTO | null>(null);
   const [togglingStore, setTogglingStore] = useState(false);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem(VENDOR_LOCALE_KEY);
+    if (saved === "en" || saved === "fil") {
+      setLocale(saved);
+    }
+  }, []);
+
+  const handleSetLocale = (next: VendorLocale) => {
+    setLocale(next);
+    window.localStorage.setItem(VENDOR_LOCALE_KEY, next);
+  };
+
+  const t = VENDOR_COPY[locale];
   const [orders, setOrders] = useState<BackendOrder[]>([]);
   const [products, setProducts] = useState<BackendProduct[]>([]);
   const [documents, setDocuments] = useState<VendorDocumentDTO[]>([]);
@@ -230,44 +246,72 @@ export function VendorPortal() {
     .reduce((sum, o) => sum + o.subtotal_centavos, 0);
 
   const stats: StatMetric[] = [
-    { label: "New orders", value: String(awaitingCount), note: "Needs attention" },
-    { label: "Preparing", value: String(preparingCount), note: "In progress" },
-    { label: "Ready", value: String(readyCount), note: "For rider pickup" },
+    { label: t.stats.newOrders, value: String(awaitingCount), note: t.stats.needsAttention },
+    { label: t.stats.preparing, value: String(preparingCount), note: t.stats.inProgress },
+    { label: t.stats.ready, value: String(readyCount), note: t.stats.forPickup },
     {
-      label: "Order volume",
+      label: t.stats.orderVolume,
       value: peso(Math.round(activeSalesCentavos / 100)),
-      note: `${orders.filter((o) => o.status !== "cancelled").length} active/completed`,
+      note: `${orders.filter((o) => o.status !== "cancelled").length} ${t.stats.activeCompleted}`,
     },
   ];
 
   return (
-    <PortalShell portal="Vendor Centre" nav={VENDOR_TABS} active={tab} onNav={setTab}>
+    <PortalShell
+      portal={t.portalTitle}
+      nav={VENDOR_TABS}
+      navLabels={t.tabs}
+      active={tab}
+      onNav={setTab}
+    >
       <div className="mb-7 flex items-start justify-between max-mobile:flex-col">
         <div>
           <span className={eyebrowClass()}>
             {vendor.shop_name} · {vendor.approval_status.replaceAll("_", " ")}
           </span>
           <h1 className="mb-[7px] font-serif text-[34px] font-normal">
-            {tab === "Overview" ? `Welcome, ${vendor.shop_name}` : tab}
+            {tab === "Overview" ? `${t.welcomePrefix}, ${vendor.shop_name}` : (t.tabs[tab] ?? tab)}
           </h1>
           <p className="text-[10px] text-muted">
             {tab === "Overview"
-              ? `Hourly capacity: ${vendor.hourly_capacity} orders/hour · ${vendor.area}`
-              : `Manage your ${tab.toLowerCase()} and keep buyers updated.`}
+              ? `${t.hourlyCapLabel}: ${vendor.hourly_capacity} orders/hour · ${vendor.area}`
+              : t.manageTabSub}
           </p>
         </div>
-        <button
-          className={`flex items-center gap-[7px] rounded-full border px-3.5 py-2.5 text-[10px] font-bold max-mobile:mt-2.5 ${
-            vendor.is_open
-              ? "border-[#c7dfd0] bg-[#eff8f2] text-forest"
-              : "border-[#ddd] bg-[#f2f2f2] text-[#6d6d6d]"
-          }`}
-          disabled={togglingStore}
-          onClick={() => void handleToggleStore()}
-        >
-          <i className={`h-2 w-2 rounded-full ${vendor.is_open ? "bg-forest" : "bg-[#888]"}`} />{" "}
-          {vendor.is_open ? "Store open" : "Store paused"}
-        </button>
+        <div className="flex items-center gap-2 max-mobile:mt-2.5">
+          <div className="flex rounded-full border border-line bg-white p-0.5 text-[9px] font-bold">
+            <button
+              type="button"
+              onClick={() => handleSetLocale("en")}
+              className={`rounded-full px-2.5 py-1 ${
+                locale === "en" ? "bg-burgundy text-white" : "text-muted"
+              }`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetLocale("fil")}
+              className={`rounded-full px-2.5 py-1 ${
+                locale === "fil" ? "bg-burgundy text-white" : "text-muted"
+              }`}
+            >
+              FIL
+            </button>
+          </div>
+          <button
+            className={`flex items-center gap-[7px] rounded-full border px-3.5 py-2.5 text-[10px] font-bold ${
+              vendor.is_open
+                ? "border-[#c7dfd0] bg-[#eff8f2] text-forest"
+                : "border-[#ddd] bg-[#f2f2f2] text-[#6d6d6d]"
+            }`}
+            disabled={togglingStore}
+            onClick={() => void handleToggleStore()}
+          >
+            <i className={`h-2 w-2 rounded-full ${vendor.is_open ? "bg-forest" : "bg-[#888]"}`} />{" "}
+            {vendor.is_open ? t.storeOpen : t.storePaused}
+          </button>
+        </div>
       </div>
       {tab === "Overview" && (
         <>
@@ -277,7 +321,11 @@ export function VendorPortal() {
             ))}
           </div>
           <div className="grid grid-cols-[1.5fr_1fr] gap-[18px] max-tablet:grid-cols-1 max-mobile:grid-cols-1">
-            <VendorOrderInbox orders={orders} onTransition={handleTransitionOrder} />
+            <VendorOrderInbox
+              orders={orders}
+              locale={locale}
+              onTransition={handleTransitionOrder}
+            />
             <PayoutSnapshot summary={payoutSummary} />
           </div>
           <VendorTrackingMap vendor={vendor} orders={orders} />
@@ -287,18 +335,20 @@ export function VendorPortal() {
         <VendorOrdersTab
           vendor={vendor}
           orders={orders}
+          locale={locale}
           onTransition={handleTransitionOrder}
           onRefresh={loadVendorData}
         />
       )}
       {tab === "Products" && (
-        <VendorProductsTab products={products} onRefresh={loadVendorData} />
+        <VendorProductsTab products={products} locale={locale} onRefresh={loadVendorData} />
       )}
       {tab === "Store" && (
         <VendorStoreTab
           vendor={vendor}
           documents={documents}
           storeOpen={vendor.is_open}
+          locale={locale}
           onToggleStore={() => void handleToggleStore()}
           onSaved={loadVendorData}
         />

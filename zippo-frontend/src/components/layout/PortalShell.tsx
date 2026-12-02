@@ -5,13 +5,21 @@ import { NavIcon } from "@/components/icons/NavIcon";
 type PortalShellProps = {
   portal: string;
   nav: string[];
+  navLabels?: Record<string, string>;
   children: React.ReactNode;
   mobile?: boolean;
   active?: string;
   onNav?: (item: string) => void;
 };
 
-export function PortalShell({ portal, nav, children, active, onNav }: PortalShellProps) {
+export function PortalShell({
+  portal,
+  nav,
+  navLabels,
+  children,
+  active,
+  onNav,
+}: PortalShellProps) {
   return (
     <div className="grid min-h-[calc(100vh-74px)] grid-cols-[220px_1fr] max-tablet:grid-cols-[72px_1fr] max-mobile:block">
       <aside className="flex flex-col border-r border-line bg-white px-3.5 pb-5 pt-[26px] max-tablet:px-2.5 max-tablet:py-5 max-mobile:fixed max-mobile:inset-x-0 max-mobile:bottom-0 max-mobile:z-20 max-mobile:h-[66px] max-mobile:border-0 max-mobile:border-t max-mobile:border-line max-mobile:bg-white max-mobile:p-1.5">
@@ -40,7 +48,7 @@ export function PortalShell({ portal, nav, children, active, onNav }: PortalShel
                   <NavIcon index={i} />
                 </i>
                 <span className="text-[10px] max-tablet:hidden max-mobile:block max-mobile:whitespace-nowrap max-mobile:text-[6px]">
-                  {item}
+                  {navLabels?.[item] ?? item}
                 </span>
               </button>
             );
