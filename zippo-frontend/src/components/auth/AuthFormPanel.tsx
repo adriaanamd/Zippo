@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { AuthMode } from "@/types/auth";
 import type { Role } from "@/types/role";
 import { ApiClientError } from "@/lib/api/client";
+import { getAuthenticatedDestination } from "@/lib/auth/workspaces";
 import { useAuth } from "@/providers/AuthProvider";
 import {
   buttonClass,
@@ -56,16 +57,8 @@ export function AuthFormPanel() {
         setMode("verify");
       } else {
         const loggedUser = await signIn(email, password);
-        if (
-          loggedUser.roles.includes("vendor_owner") ||
-          loggedUser.roles.includes("vendor_staff")
-        ) {
-          router.push("/vendor/dashboard");
-        } else if (loggedUser.roles.includes("rider")) {
-          router.push("/rider/dashboard");
-        } else {
-          router.push("/app/recommendations");
-        }
+        const requestedPath = new URLSearchParams(window.location.search).get("next");
+        router.push(getAuthenticatedDestination(loggedUser.roles, requestedPath));
       }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
@@ -78,10 +71,10 @@ export function AuthFormPanel() {
     setLoading(true);
     setError("");
     try {
-      if (role) {
-        await demoLogin(role);
-      }
-      router.push(href);
+      const loggedUser = role ? await demoLogin(role) : null;
+      router.push(
+        loggedUser ? getAuthenticatedDestination(loggedUser.roles, href) : href,
+      );
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
     } finally {
