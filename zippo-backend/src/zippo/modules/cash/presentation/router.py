@@ -92,6 +92,8 @@ class PayoutResponse(BaseModel):
     commission_centavos: int
     net_centavos: int
     status: str
+    transfer_reference: str = ""
+    paid_at: datetime | None = None
     created_at: datetime
 
 
@@ -268,6 +270,8 @@ async def list_vendor_payouts(
             commission_centavos=p.commission.centavos,
             net_centavos=p.net.centavos,
             status=p.status,
+            transfer_reference=p.transfer_reference,
+            paid_at=p.paid_at,
             created_at=p.created_at,
         )
         for p in payouts
@@ -290,6 +294,7 @@ async def get_vendor_payout_summary(
             "total_orders": 0,
             "daily_totals_centavos": [0, 0, 0, 0, 0, 0, 0],
             "payouts": [],
+            "per_order_breakdown": [],
         }
     orders = await service._orders.list_by_vendor(vendor.id)
     eligible_orders = [
@@ -311,6 +316,35 @@ async def get_vendor_payout_summary(
         if o.status != OrderStatus.CANCELLED and o.created_at is not None:
             daily[o.created_at.weekday()] += o.subtotal.centavos
 
+    per_order = []
+    for o in orders:
+        if o.status == OrderStatus.CANCELLED:
+            continue
+        o_gross = o.subtotal.centavos
+        o_comm = (o_gross * service._commission_bps) // 10_000
+        o_net = o_gross - o_comm
+        if o.payout_id is not None:
+            settlement_state = "settled"
+        elif o.status == OrderStatus.CASH_REMITTED:
+            settlement_state = "eligible"
+        elif o.status == OrderStatus.CASH_COLLECTED:
+            settlement_state = "awaiting_remittance"
+        else:
+            settlement_state = "in_transit"
+        per_order.append(
+            {
+                "order_id": str(o.id),
+                "order_code": o.order_code,
+                "status": o.status.value,
+                "gross_centavos": o_gross,
+                "commission_centavos": o_comm,
+                "net_centavos": o_net,
+                "payout_id": str(o.payout_id) if o.payout_id else None,
+                "settlement_state": settlement_state,
+                "created_at": o.created_at.isoformat() if o.created_at else "",
+            }
+        )
+
     payouts = await service._payouts.list_by_vendor(vendor.id)
     return {
         "eligible_centavos": eligible_net_c,
@@ -327,8 +361,11 @@ async def get_vendor_payout_summary(
                 "commission_centavos": p.commission.centavos,
                 "net_centavos": p.net.centavos,
                 "status": p.status,
+                "transfer_reference": p.transfer_reference,
+                "paid_at": p.paid_at.isoformat() if p.paid_at else None,
                 "created_at": p.created_at.isoformat(),
             }
             for p in payouts
         ],
+        "per_order_breakdown": per_order,
     }

@@ -26,7 +26,9 @@ from zippo.modules.cash.infrastructure.models import (
 from zippo.modules.cash.infrastructure.repositories import (
     SqlAlchemyCashRemittanceRepository,
     SqlAlchemyLedgerRepository,
+    SqlAlchemyVendorPayoutRepository,
 )
+from zippo.modules.cash.presentation.router import get_cash_service
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorDocumentORM
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
@@ -117,6 +119,15 @@ class CustomerStatusRequest(BaseModel):
 
 class VendorReviewRequest(BaseModel):
     reason: str = ""
+
+
+class PayoutGenerateRequest(BaseModel):
+    period_label: str = ""
+    vendor_id: UUID | None = None
+
+
+class PayoutMarkPaidRequest(BaseModel):
+    transfer_reference: str
 
 
 @router.post("/vendors/{vendor_id}/approve")
@@ -594,6 +605,126 @@ async def get_admin_cash_board(
             }
             for r in remittances
         ],
+    }
+
+
+@router.get("/payouts")
+async def list_admin_vendor_payouts(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, object]:
+    vendors = {v.id: v for v in await SqlAlchemyVendorRepository(session).list_all()}
+    payouts = await SqlAlchemyVendorPayoutRepository(session).list_all()
+    all_orders = await SqlAlchemyOrderRepository(session).list_all()
+    eligible_by_vendor: dict[UUID, int] = {}
+    for o in all_orders:
+        if o.status == OrderStatus.CASH_REMITTED and o.payout_id is None:
+            eligible_by_vendor[o.vendor_id] = eligible_by_vendor.get(o.vendor_id, 0) + 1
+    return {
+        "eligible_vendors_count": len(eligible_by_vendor),
+        "eligible_orders_count": sum(eligible_by_vendor.values()),
+        "payouts": [
+            {
+                "id": str(p.id),
+                "vendor_id": str(p.vendor_id),
+                "shop_name": vendors[p.vendor_id].shop_name
+                if p.vendor_id in vendors
+                else str(p.vendor_id)[:8],
+                "payout_method": vendors[p.vendor_id].payout_method
+                if p.vendor_id in vendors
+                else "",
+                "payout_account_name": vendors[p.vendor_id].payout_account_name
+                if p.vendor_id in vendors
+                else "",
+                "payout_account_number": vendors[p.vendor_id].payout_account_number
+                if p.vendor_id in vendors
+                else "",
+                "payout_cadence": vendors[p.vendor_id].payout_cadence
+                if p.vendor_id in vendors
+                else "weekly",
+                "period_label": p.period_label,
+                "gross_centavos": p.gross.centavos,
+                "commission_centavos": p.commission.centavos,
+                "net_centavos": p.net.centavos,
+                "status": p.status,
+                "transfer_reference": p.transfer_reference,
+                "paid_at": p.paid_at.isoformat() if p.paid_at else None,
+                "created_at": p.created_at.isoformat(),
+            }
+            for p in payouts
+        ],
+    }
+
+
+@router.post("/payouts/generate", status_code=201)
+async def generate_admin_vendor_payouts(
+    payload: PayoutGenerateRequest | None = None,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
+    request: Request = None,  # type: ignore[assignment]
+) -> dict[str, object]:
+    cash_svc = get_cash_service(request, session)
+    period = (
+        payload.period_label.strip()
+        if payload and payload.period_label.strip()
+        else f"COD Settlement {datetime.now(UTC).strftime('%Y-%m-%d')}"
+    )
+    if payload and payload.vendor_id:
+        target_ids = [payload.vendor_id]
+    else:
+        all_orders = await service._orders.list_all()
+        target_ids = sorted(
+            {
+                o.vendor_id
+                for o in all_orders
+                if o.status == OrderStatus.CASH_REMITTED and o.payout_id is None
+            },
+            key=str,
+        )
+    generated = []
+    for vid in target_ids:
+        payout = await cash_svc.generate_vendor_payout(vendor_id=vid, period_label=period)
+        generated.append(str(payout.id))
+        await service._log(
+            actor_id=principal.user_id,
+            action="payout.generate",
+            target_type="vendor_payout",
+            target_id=str(payout.id),
+            before=None,
+            after={"vendor_id": str(vid), "net_centavos": payout.net.centavos},
+        )
+    return {"generated_count": len(generated), "payout_ids": generated}
+
+
+@router.post("/payouts/{payout_id}/mark-paid")
+async def mark_admin_vendor_payout_paid(
+    payout_id: UUID,
+    payload: PayoutMarkPaidRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
+    session: AsyncSession = Depends(get_db_session),
+    service: AdminService = Depends(get_admin_service),
+    request: Request = None,  # type: ignore[assignment]
+) -> dict[str, object]:
+    cash_svc = get_cash_service(request, session)
+    payout = await cash_svc.mark_vendor_payout_paid(
+        payout_id=payout_id,
+        actor_id=principal.user_id,
+        transfer_reference=payload.transfer_reference,
+    )
+    await service._log(
+        actor_id=principal.user_id,
+        action="payout.mark_paid",
+        target_type="vendor_payout",
+        target_id=str(payout.id),
+        before={"status": "scheduled"},
+        after={"status": payout.status, "transfer_reference": payout.transfer_reference},
+    )
+    return {
+        "id": str(payout.id),
+        "status": payout.status,
+        "transfer_reference": payout.transfer_reference,
+        "paid_at": payout.paid_at.isoformat() if payout.paid_at else None,
     }
 
 

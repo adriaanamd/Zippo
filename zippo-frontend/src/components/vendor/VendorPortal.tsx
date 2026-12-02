@@ -76,6 +76,19 @@ export type VendorPayoutSummaryDTO = {
     commission_centavos: number;
     net_centavos: number;
     status: string;
+    transfer_reference?: string;
+    paid_at?: string | null;
+    created_at: string;
+  }>;
+  per_order_breakdown?: Array<{
+    order_id: string;
+    order_code: string;
+    status: string;
+    gross_centavos: number;
+    commission_centavos: number;
+    net_centavos: number;
+    payout_id: string | null;
+    settlement_state: string;
     created_at: string;
   }>;
 };

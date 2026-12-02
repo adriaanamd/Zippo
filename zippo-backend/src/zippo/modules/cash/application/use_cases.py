@@ -28,7 +28,12 @@ from zippo.modules.orders.domain.ports import OrderRepository
 from zippo.modules.orders.domain.state_machine import OrderStatus
 from zippo.shared.application.events import DomainEvent
 from zippo.shared.application.ports import Clock, EventPublisher, IdGenerator
-from zippo.shared.domain.exceptions import ConflictError, ForbiddenError, NotFoundError
+from zippo.shared.domain.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
 from zippo.shared.domain.value_objects import Money, uuid7
 
 
@@ -271,13 +276,15 @@ class CashService:
         vendor_id: UUID,
         period_label: str,
     ) -> VendorPayout:
-        """Compute weekly payout statement from delivered/collected vendor orders (FR-VEN-05)."""
+        """Compute payout statement from remitted COD vendor orders (FR-VEN-05)."""
         vendor_orders = await self._orders.list_by_vendor(vendor_id)
         eligible = [
             o
             for o in vendor_orders
-            if o.status in {OrderStatus.CASH_COLLECTED, OrderStatus.CASH_REMITTED}
+            if o.status == OrderStatus.CASH_REMITTED and o.payout_id is None
         ]
+        if not eligible:
+            raise ConflictError("No remitted COD orders ready for vendor payout")
         gross_c = sum(o.subtotal.centavos for o in eligible)
         gross = Money(centavos=gross_c)
         commission = gross.percentage_bps(self._commission_bps)
@@ -293,6 +300,66 @@ class CashService:
             created_at=self._clock.now(),
         )
         await self._payouts.save(payout)
+        for o in eligible:
+            o.payout_id = payout.id
+            await self._orders.save(o)
+        return payout
+
+    async def mark_vendor_payout_paid(
+        self,
+        *,
+        payout_id: UUID,
+        actor_id: UUID,
+        transfer_reference: str,
+    ) -> VendorPayout:
+        """Record manual outbound bank/e-wallet COD payout transfer (no gateway required)."""
+        cleaned_ref = transfer_reference.strip()
+        if not cleaned_ref:
+            raise ValidationError("Transfer reference is required")
+        payout = await self._payouts.get_by_id(payout_id)
+        if payout is None:
+            raise NotFoundError("Vendor payout statement not found")
+        if payout.status == "paid":
+            raise ConflictError("Vendor payout has already been marked as paid")
+
+        now = self._clock.now()
+        if payout.net.centavos > 0:
+            entries = BalancedTransactionBuilder.build_group(
+                postings=[
+                    (
+                        "vendor_payable",
+                        payout.net,
+                        Money.zero(),
+                        f"Vendor payout {payout.period_label} ({cleaned_ref})",
+                    ),
+                    (
+                        "zippo_cash_bank",
+                        Money.zero(),
+                        payout.net,
+                        f"Outbound transfer {cleaned_ref}",
+                    ),
+                ],
+                order_id=None,
+                now=now,
+            )
+            await self._ledger.append_group(entries)
+
+        payout.status = "paid"
+        payout.paid_at = now
+        payout.transfer_reference = cleaned_ref
+        payout.paid_by = actor_id
+        await self._payouts.save(payout)
+        await self._events.publish(
+            DomainEvent(
+                event_type="cash.vendor_payout_paid",
+                aggregate_id=payout.id,
+                payload={
+                    "vendor_id": str(payout.vendor_id),
+                    "net_centavos": payout.net.centavos,
+                    "transfer_reference": cleaned_ref,
+                },
+            )
+        )
         return payout
 
     async def record_buyer_strike(
