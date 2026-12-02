@@ -13,6 +13,7 @@ import {
 type AuthContextValue = {
   user: ApiUser | null;
   token: string | null;
+  isHydrated: boolean;
   signIn: (email: string, password: string) => Promise<ApiUser>;
   registerBuyer: (fullName: string, email: string, password: string) => Promise<ApiUser>;
   registerVendor: (fullName: string, email: string, password: string) => Promise<ApiUser>;
@@ -28,10 +29,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<ApiUser | null>(null);
   const [token, setToken] = useState<string | null>(null);
+  const [isHydrated, setIsHydrated] = useState(false);
 
   useEffect(() => {
     setToken(readStoredToken());
     setUser(readStoredUser());
+    setIsHydrated(true);
   }, []);
 
   const persistAuth = useCallback((payload: AuthPayload) => {
@@ -124,6 +127,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         token,
+        isHydrated,
         signIn,
         registerBuyer,
         registerVendor,
