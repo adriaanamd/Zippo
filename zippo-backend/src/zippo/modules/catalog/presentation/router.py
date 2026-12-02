@@ -132,10 +132,20 @@ class ProductCreateRequest(BaseModel):
 
 
 class ProductUpdateRequest(BaseModel):
+    category_name: str | None = None
+    name: str | None = None
+    description: str | None = None
     price_centavos: int | None = Field(default=None, gt=0)
     stock_qty: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
     lead_time_minutes: int | None = Field(default=None, ge=0)
+    tier: ProductTier | None = None
+    is_food: bool | None = None
+    allergen_info: str | None = None
+    occasion_tags: list[str] | None = None
+    recipient_tags: list[str] | None = None
+    style_tags: list[str] | None = None
+    image_url: str | None = None
 
 
 class ProductResponse(BaseModel):
@@ -554,12 +564,50 @@ async def update_vendor_product(
     product = await service.update_product(
         owner_user_id=principal.user_id,
         product_id=product_id,
+        category_name=payload.category_name,
+        name=payload.name,
+        description=payload.description,
         price_centavos=payload.price_centavos,
         stock_qty=payload.stock_qty,
         is_active=payload.is_active,
         lead_time_minutes=payload.lead_time_minutes,
+        tier=payload.tier,
+        is_food=payload.is_food,
+        allergen_info=payload.allergen_info,
+        occasion_tags=payload.occasion_tags,
+        recipient_tags=payload.recipient_tags,
+        style_tags=payload.style_tags,
+        image_url=payload.image_url,
     )
     return _product_to_resp(product)
+
+
+@router.post("/vendor/products/image-upload", status_code=201)
+async def upload_product_image(
+    request: Request,
+    file: UploadFile = File(...),
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> dict[str, str]:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    image_url = await save_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="product-images",
+        prefix=str(vendor.id),
+        file=file,
+        allowed_types=PROOF_IMAGE_TYPES,
+    )
+    return {"image_url": image_url}
+
+
+@router.get("/uploads/product-images/{filename}")
+async def get_product_image_file(filename: str, request: Request) -> FileResponse:
+    path, media_type = resolve_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="product-images",
+        filename=filename,
+    )
+    return FileResponse(path, media_type=media_type)
 
 
 @router.post("/vendor/products/import", status_code=201)

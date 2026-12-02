@@ -154,10 +154,20 @@ class CatalogService:
         *,
         owner_user_id: UUID,
         product_id: UUID,
+        category_name: str | None = None,
+        name: str | None = None,
+        description: str | None = None,
         price_centavos: int | None = None,
         stock_qty: int | None = None,
         is_active: bool | None = None,
         lead_time_minutes: int | None = None,
+        tier: ProductTier | None = None,
+        is_food: bool | None = None,
+        allergen_info: str | None = None,
+        occasion_tags: list[str] | None = None,
+        recipient_tags: list[str] | None = None,
+        style_tags: list[str] | None = None,
+        image_url: str | None = None,
     ) -> Product:
         vendor = await self._require_vendor_by_owner(owner_user_id)
         product = await self._products.get_by_id(product_id)
@@ -167,21 +177,25 @@ class CatalogService:
         updated = Product(
             id=product.id,
             vendor_id=product.vendor_id,
-            category_name=product.category_name,
-            name=product.name,
-            description=product.description,
+            category_name=(
+                category_name.strip() if category_name is not None else product.category_name
+            ),
+            name=name.strip() if name is not None else product.name,
+            description=description.strip() if description is not None else product.description,
             price=Money(centavos=price_centavos) if price_centavos is not None else product.price,
             lead_time_minutes=(
                 lead_time_minutes if lead_time_minutes is not None else product.lead_time_minutes
             ),
             stock_qty=stock_qty if stock_qty is not None else product.stock_qty,
-            tier=product.tier,
-            is_food=product.is_food,
-            allergen_info=product.allergen_info,
-            occasion_tags=product.occasion_tags,
-            recipient_tags=product.recipient_tags,
-            style_tags=product.style_tags,
-            image_url=product.image_url,
+            tier=tier if tier is not None else product.tier,
+            is_food=is_food if is_food is not None else product.is_food,
+            allergen_info=(
+                allergen_info.strip() if allergen_info is not None else product.allergen_info
+            ),
+            occasion_tags=occasion_tags if occasion_tags is not None else product.occasion_tags,
+            recipient_tags=recipient_tags if recipient_tags is not None else product.recipient_tags,
+            style_tags=style_tags if style_tags is not None else product.style_tags,
+            image_url=image_url if image_url is not None else product.image_url,
             is_active=is_active if is_active is not None else product.is_active,
             impression_count=product.impression_count,
             created_at=product.created_at,

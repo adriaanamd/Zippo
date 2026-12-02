@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { ApiClientError, apiFetch, type BackendProduct } from "@/lib/api/client";
-import { GIFT_CATEGORIES } from "@/lib/constants/zippo";
+import { useState, type ChangeEvent } from "react";
+import { ApiClientError, apiFetch, resolveMediaUrl, type BackendProduct } from "@/lib/api/client";
+import { GIFT_CATEGORIES, OCCASION_OPTIONS, RELATIONSHIP_OPTIONS } from "@/lib/constants/zippo";
 import { peso } from "@/lib/format/currency";
 import { useNotice } from "@/providers/NoticeProvider";
 import {
@@ -23,6 +23,8 @@ type VendorProductsTabProps = {
   onRefresh: () => Promise<void>;
 };
 
+const TIER_OPTIONS = ["budget", "standard", "premium"] as const;
+
 export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProps) {
   const { showNotice } = useNotice();
   const [filter, setFilter] = useState<"active" | "out" | "archived">("active");
@@ -30,52 +32,125 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
   const [creating, setCreating] = useState(false);
 
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [categoryName, setCategoryName] = useState("Cakes");
   const [pricePhp, setPricePhp] = useState(450);
   const [leadMinutes, setLeadMinutes] = useState(90);
   const [stockQty, setStockQty] = useState(10);
+  const [tier, setTier] = useState<string>("standard");
   const [isFood, setIsFood] = useState(false);
   const [allergenInfo, setAllergenInfo] = useState("");
+  const [occasionTags, setOccasionTags] = useState<string[]>(["Birthday"]);
+  const [recipientTags, setRecipientTags] = useState<string[]>(["Close friend"]);
+  const [styleTagsText, setStyleTagsText] = useState("warm, classic");
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const activeItems = products.filter((p) => p.stock_qty > 0);
-  const outItems = products.filter((p) => p.stock_qty === 0);
-  const shown = filter === "active" ? activeItems : outItems;
+  const activeItems = products.filter((p) => p.is_active !== false && p.stock_qty > 0);
+  const outItems = products.filter((p) => p.is_active !== false && p.stock_qty === 0);
+  const archivedItems = products.filter((p) => p.is_active === false);
+  const shown = filter === "active" ? activeItems : filter === "out" ? outItems : archivedItems;
+
+  const toggleTag = (list: string[], value: string, setter: (next: string[]) => void) => {
+    setter(list.includes(value) ? list.filter((t) => t !== value) : [...list, value]);
+  };
 
   const openCreate = () => {
     setEditingProduct(null);
     setCreating(true);
     setName("");
+    setDescription("");
     setCategoryName("Cakes");
     setPricePhp(450);
     setLeadMinutes(90);
     setStockQty(10);
+    setTier("standard");
     setIsFood(false);
     setAllergenInfo("");
+    setOccasionTags(["Birthday"]);
+    setRecipientTags(["Close friend"]);
+    setStyleTagsText("warm, classic");
+    setImageUrl(null);
   };
 
   const openEdit = (p: BackendProduct) => {
     setCreating(false);
     setEditingProduct(p);
     setName(p.name);
+    setDescription(p.description ?? "");
     setCategoryName(p.category_name);
     setPricePhp(Math.round(p.price_php));
     setLeadMinutes(p.lead_time_minutes);
     setStockQty(p.stock_qty);
+    setTier(p.tier || "standard");
     setIsFood(p.is_food);
     setAllergenInfo(p.allergen_info);
+    setOccasionTags(p.occasion_tags ?? []);
+    setRecipientTags(p.recipient_tags ?? []);
+    setStyleTagsText((p.style_tags ?? []).join(", "));
+    setImageUrl(p.image_url ?? null);
+  };
+
+  const handleImageUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await apiFetch<{ image_url: string }>("/v1/vendor/products/image-upload", {
+        method: "POST",
+        body: form,
+      });
+      setImageUrl(res.image_url);
+      showNotice("Product image uploaded.");
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to upload image.");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const handleToggleArchive = async (p: BackendProduct) => {
+    const nextActive = p.is_active === false;
+    try {
+      await apiFetch(`/v1/vendor/products/${p.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+      showNotice(nextActive ? `${p.name} restored.` : `${p.name} archived.`);
+      setEditingProduct(null);
+      await onRefresh();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to update product status.");
+    }
   };
 
   const handleSave = async () => {
     setSaving(true);
+    const parsedStyleTags = styleTagsText
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
     try {
       if (editingProduct) {
         await apiFetch(`/v1/vendor/products/${editingProduct.id}`, {
           method: "PATCH",
           body: JSON.stringify({
+            name: name.trim(),
+            description: description.trim(),
+            category_name: categoryName,
             price_centavos: Math.round(pricePhp * 100),
             stock_qty: stockQty,
             lead_time_minutes: leadMinutes,
+            tier,
+            is_food: isFood,
+            allergen_info: allergenInfo.trim(),
+            occasion_tags: occasionTags,
+            recipient_tags: recipientTags,
+            style_tags: parsedStyleTags,
+            image_url: imageUrl,
           }),
         });
         showNotice("Product updated.");
@@ -85,11 +160,17 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
           body: JSON.stringify({
             category_name: categoryName,
             name: name.trim(),
+            description: description.trim(),
             price_centavos: Math.round(pricePhp * 100),
             lead_time_minutes: leadMinutes,
             stock_qty: stockQty,
+            tier,
             is_food: isFood,
             allergen_info: allergenInfo.trim(),
+            occasion_tags: occasionTags,
+            recipient_tags: recipientTags,
+            style_tags: parsedStyleTags,
+            image_url: imageUrl,
           }),
         });
         showNotice("Product added to catalog.");
@@ -120,6 +201,12 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
           >
             Out of stock ({outItems.length})
           </button>
+          <button
+            className={segmentedButtonClass(filter === "archived")}
+            onClick={() => setFilter("archived")}
+          >
+            Archived ({archivedItems.length})
+          </button>
         </div>
         <button className={buttonClass()} onClick={openCreate}>
           Add product
@@ -149,7 +236,7 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
               />
               <div className="p-[15px]">
                 <span className="text-[7px] font-extrabold uppercase text-burgundy">
-                  {product.category_name}
+                  {product.category_name} · {product.tier}
                 </span>
                 <h3 className="my-[5px] text-[12px]">{product.name}</h3>
                 <p className="mb-2 text-[8px] text-muted">
@@ -169,7 +256,7 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
       )}
       {(creating || editingProduct) && (
         <div className={drawerClass}>
-          <div className="relative z-[1]">
+          <div className="relative z-[1] max-h-[75vh] overflow-y-auto pr-1">
             <span className={eyebrowClass()}>
               {editingProduct ? "Edit catalog item" : "New catalog item"}
             </span>
@@ -180,7 +267,6 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
                 <input
                   className={fieldInputClass}
                   value={name}
-                  readOnly={Boolean(editingProduct)}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Birthday Bento Box"
                 />
@@ -190,13 +276,21 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
                 <select
                   className={fieldInputClass}
                   value={categoryName}
-                  disabled={Boolean(editingProduct)}
                   onChange={(e) => setCategoryName(e.target.value)}
                 >
                   {GIFT_CATEGORIES.filter((c) => c !== "All").map((cat) => (
                     <option key={cat}>{cat}</option>
                   ))}
                 </select>
+              </label>
+              <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+                Description
+                <textarea
+                  className={`${fieldInputClass} min-h-[70px]`}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Short gift description for buyers"
+                />
               </label>
               <label className={fieldLabelClass}>
                 Price (PHP)
@@ -206,6 +300,20 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
                   value={pricePhp}
                   onChange={(e) => setPricePhp(Number(e.target.value))}
                 />
+              </label>
+              <label className={fieldLabelClass}>
+                Price tier
+                <select
+                  className={fieldInputClass}
+                  value={tier}
+                  onChange={(e) => setTier(e.target.value)}
+                >
+                  {TIER_OPTIONS.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className={fieldLabelClass}>
                 Preparation time (minutes)
@@ -225,35 +333,107 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
                   onChange={(e) => setStockQty(Number(e.target.value))}
                 />
               </label>
-              {!editingProduct && (
-                <>
-                  <label className={fieldLabelClass}>
-                    Food item?
-                    <select
-                      className={fieldInputClass}
-                      value={isFood ? "yes" : "no"}
-                      onChange={(e) => setIsFood(e.target.value === "yes")}
-                    >
-                      <option value="no">No (non-food)</option>
-                      <option value="yes">Yes (requires allergen info)</option>
-                    </select>
-                  </label>
-                  {isFood && (
-                    <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
-                      Allergen information
-                      <input
-                        className={fieldInputClass}
-                        value={allergenInfo}
-                        onChange={(e) => setAllergenInfo(e.target.value)}
-                        placeholder="e.g. Contains wheat, dairy, eggs"
-                      />
-                    </label>
-                  )}
-                </>
+              <label className={fieldLabelClass}>
+                Food item?
+                <select
+                  className={fieldInputClass}
+                  value={isFood ? "yes" : "no"}
+                  onChange={(e) => setIsFood(e.target.value === "yes")}
+                >
+                  <option value="no">No (non-food)</option>
+                  <option value="yes">Yes (requires allergen info)</option>
+                </select>
+              </label>
+              <label className={fieldLabelClass}>
+                Style tags (comma-separated)
+                <input
+                  className={fieldInputClass}
+                  value={styleTagsText}
+                  onChange={(e) => setStyleTagsText(e.target.value)}
+                  placeholder="warm, sweet, artisan, classic"
+                />
+              </label>
+              {isFood && (
+                <label className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+                  Allergen information
+                  <input
+                    className={fieldInputClass}
+                    value={allergenInfo}
+                    onChange={(e) => setAllergenInfo(e.target.value)}
+                    placeholder="e.g. Contains wheat, dairy, eggs"
+                  />
+                </label>
               )}
+              <div className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+                <span>Occasion tags</span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {OCCASION_OPTIONS.filter((o) => o !== "Other").map((occ) => (
+                    <button
+                      type="button"
+                      key={occ}
+                      onClick={() => toggleTag(occasionTags, occ, setOccasionTags)}
+                      className={`rounded-full border px-2.5 py-1 text-[9px] font-bold ${
+                        occasionTags.includes(occ)
+                          ? "border-burgundy bg-rose text-burgundy"
+                          : "border-line bg-white text-muted"
+                      }`}
+                    >
+                      {occ}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+                <span>Recipient tags</span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {RELATIONSHIP_OPTIONS.map((rel) => (
+                    <button
+                      type="button"
+                      key={rel}
+                      onClick={() => toggleTag(recipientTags, rel, setRecipientTags)}
+                      className={`rounded-full border px-2.5 py-1 text-[9px] font-bold ${
+                        recipientTags.includes(rel)
+                          ? "border-burgundy bg-rose text-burgundy"
+                          : "border-line bg-white text-muted"
+                      }`}
+                    >
+                      {rel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
+                <span>Product photo</span>
+                <div className="mt-1 flex items-center gap-3">
+                  {imageUrl && (
+                    <img
+                      src={resolveMediaUrl(imageUrl) ?? imageUrl}
+                      alt={name || "Product preview"}
+                      className="h-12 w-12 rounded-[8px] border border-line object-cover"
+                    />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingImage}
+                    onChange={(e) => void handleImageUpload(e)}
+                    className="block w-full text-[9px] text-muted file:mr-2 file:rounded-[6px] file:border file:border-line file:bg-white file:px-2 file:py-1 file:text-[9px] file:font-bold"
+                  />
+                </div>
+              </div>
             </div>
           </div>
           <div className={drawerActionsClass}>
+            {editingProduct && (
+              <button
+                className={buttonClass({ variant: "secondary" })}
+                type="button"
+                disabled={saving}
+                onClick={() => void handleToggleArchive(editingProduct)}
+              >
+                {editingProduct.is_active === false ? "Restore" : "Archive"}
+              </button>
+            )}
             <button
               className={buttonClass({ variant: "secondary" })}
               onClick={() => {
@@ -265,7 +445,7 @@ export function VendorProductsTab({ products, onRefresh }: VendorProductsTabProp
             </button>
             <button
               className={buttonClass()}
-              disabled={saving}
+              disabled={saving || uploadingImage}
               onClick={() => void handleSave()}
             >
               {saving ? "Saving…" : "Save product"}
