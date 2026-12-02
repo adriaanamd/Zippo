@@ -232,6 +232,26 @@ class CashService:
             bal.clear_remittance(cleared, now)
             await self._balances.save(bal)
 
+            remaining_to_settle = cleared.centavos
+            collected_orders = [
+                o for o in await self._orders.list_all() if o.status == OrderStatus.CASH_COLLECTED
+            ]
+            collected_orders.sort(key=lambda o: o.created_at or now)
+            for order in collected_orders:
+                col = await self._collections.get_by_order(order.id)
+                if col is None or col.rider_id != rider.id:
+                    continue
+                if bal.balance.centavos == 0 or remaining_to_settle >= col.amount.centavos:
+                    ev = order.transition(
+                        OrderStatus.CASH_REMITTED,
+                        actor_id=rider_user_id,
+                        now=now,
+                        reason="COD cash remitted to ZIPPO",
+                    )
+                    await self._orders.save(order)
+                    await self._orders.append_event(ev)
+                    remaining_to_settle -= col.amount.centavos
+
         await self._events.publish(
             DomainEvent(
                 event_type="cash.remittance_submitted",

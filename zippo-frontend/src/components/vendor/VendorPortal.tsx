@@ -48,6 +48,10 @@ export type VendorProfileDTO = {
   logo_url: string | null;
   approval_status: string;
   reliability_score: number;
+  payout_method: string;
+  payout_account_name: string;
+  payout_account_number: string;
+  payout_cadence: string;
   hours: VendorHoursDTO[];
 };
 

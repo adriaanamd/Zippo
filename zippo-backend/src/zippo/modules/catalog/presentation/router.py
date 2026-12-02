@@ -80,6 +80,10 @@ class VendorUpdateRequest(BaseModel):
     hourly_capacity: int | None = Field(default=None, gt=0)
     is_open: bool | None = None
     logo_url: str | None = None
+    payout_method: str | None = None
+    payout_account_name: str | None = None
+    payout_account_number: str | None = None
+    payout_cadence: str | None = None
 
 
 class VendorHoursDTO(BaseModel):
@@ -107,6 +111,10 @@ class VendorResponse(BaseModel):
     logo_url: str | None = None
     approval_status: str
     reliability_score: float
+    payout_method: str = ""
+    payout_account_name: str = ""
+    payout_account_number: str = ""
+    payout_cadence: str = "weekly"
     hours: list[VendorHoursDTO] = []
 
 
@@ -201,6 +209,10 @@ def _vendor_to_resp(v: Vendor) -> VendorResponse:
         logo_url=v.logo_url,
         approval_status=v.approval_status.value,
         reliability_score=v.reliability_score,
+        payout_method=v.payout_method,
+        payout_account_name=v.payout_account_name,
+        payout_account_number=v.payout_account_number,
+        payout_cadence=v.payout_cadence,
         hours=[
             VendorHoursDTO(
                 weekday=h.weekday,
@@ -357,6 +369,14 @@ async def update_my_vendor_profile(
         vendor.is_open = payload.is_open
     if payload.logo_url is not None:
         vendor.logo_url = payload.logo_url.strip() or None
+    if payload.payout_method is not None:
+        vendor.payout_method = payload.payout_method.strip()
+    if payload.payout_account_name is not None:
+        vendor.payout_account_name = payload.payout_account_name.strip()
+    if payload.payout_account_number is not None:
+        vendor.payout_account_number = payload.payout_account_number.strip()
+    if payload.payout_cadence is not None and payload.payout_cadence in {"weekly", "twice_weekly"}:
+        vendor.payout_cadence = payload.payout_cadence
     await service._vendors.save(vendor)
     return _vendor_to_resp(vendor)
 

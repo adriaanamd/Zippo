@@ -293,10 +293,12 @@ async def get_vendor_payout_summary(
         }
     orders = await service._orders.list_by_vendor(vendor.id)
     eligible_orders = [
-        o for o in orders if o.status in {OrderStatus.CASH_COLLECTED, OrderStatus.CASH_REMITTED}
+        o for o in orders if o.status == OrderStatus.CASH_REMITTED and o.payout_id is None
     ]
     pending_orders = [
-        o for o in orders if o.status in {OrderStatus.PICKED_UP, OrderStatus.DELIVERED}
+        o
+        for o in orders
+        if o.status in {OrderStatus.PICKED_UP, OrderStatus.DELIVERED, OrderStatus.CASH_COLLECTED}
     ]
     gross_c = sum(o.subtotal.centavos for o in eligible_orders)
     commission_c = (gross_c * service._commission_bps) // 10_000

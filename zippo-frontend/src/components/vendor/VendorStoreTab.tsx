@@ -53,6 +53,12 @@ export function VendorStoreTab({
   const [hourlyCapacity, setHourlyCapacity] = useState(vendor.hourly_capacity);
   const [lat, setLat] = useState(vendor.lat);
   const [lng, setLng] = useState(vendor.lng);
+  const [payoutMethod, setPayoutMethod] = useState(vendor.payout_method || "GCash");
+  const [payoutAccountName, setPayoutAccountName] = useState(vendor.payout_account_name || "");
+  const [payoutAccountNumber, setPayoutAccountNumber] = useState(
+    vendor.payout_account_number || "",
+  );
+  const [payoutCadence, setPayoutCadence] = useState(vendor.payout_cadence || "weekly");
   const [hours, setHours] = useState<VendorHoursDTO[]>(() => buildInitialHours(vendor.hours ?? []));
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [savingHours, setSavingHours] = useState(false);
@@ -71,6 +77,10 @@ export function VendorStoreTab({
           lat,
           lng,
           hourly_capacity: hourlyCapacity,
+          payout_method: payoutMethod,
+          payout_account_name: payoutAccountName,
+          payout_account_number: payoutAccountNumber,
+          payout_cadence: payoutCadence,
         }),
       });
       showNotice("Store profile updated.");
@@ -166,6 +176,56 @@ export function VendorStoreTab({
             Reliability score
             <input className={fieldInputClass} value={vendor.reliability_score.toFixed(2)} readOnly />
           </label>
+          <div className="col-span-full mt-3 rounded-[10px] border border-line bg-warm p-3.5 max-mobile:col-auto">
+            <span className={eyebrowClass()}>COD settlement destination (bank / e-wallet)</span>
+            <p className="mb-2 text-[9px] text-muted">
+              Orders are COD-only. ZIPPO ops sends manual outbound transfers to this account after
+              rider cash remittance.
+            </p>
+            <div className="grid grid-cols-2 gap-x-3 max-mobile:grid-cols-1">
+              <label className={fieldLabelClass}>
+                Transfer channel
+                <select
+                  className={fieldInputClass}
+                  value={payoutMethod}
+                  onChange={(e) => setPayoutMethod(e.target.value)}
+                >
+                  <option value="GCash">GCash</option>
+                  <option value="Maya">Maya</option>
+                  <option value="Bank Transfer">Bank Transfer (InstaPay / PESONet)</option>
+                </select>
+              </label>
+              <label className={fieldLabelClass}>
+                Payout cadence
+                <select
+                  className={fieldInputClass}
+                  value={payoutCadence}
+                  onChange={(e) => setPayoutCadence(e.target.value)}
+                >
+                  <option value="weekly">Weekly</option>
+                  <option value="twice_weekly">Twice weekly</option>
+                </select>
+              </label>
+              <label className={fieldLabelClass}>
+                Account holder name
+                <input
+                  className={fieldInputClass}
+                  value={payoutAccountName}
+                  onChange={(e) => setPayoutAccountName(e.target.value)}
+                  placeholder="Full name on account"
+                />
+              </label>
+              <label className={fieldLabelClass}>
+                Mobile / Account number
+                <input
+                  className={fieldInputClass}
+                  value={payoutAccountNumber}
+                  onChange={(e) => setPayoutAccountNumber(e.target.value)}
+                  placeholder="0917… or bank account #"
+                />
+              </label>
+            </div>
+          </div>
           <div className={`${fieldLabelClass} col-span-full max-mobile:col-auto`}>
             <span>
               Store pin location ({lat.toFixed(5)}, {lng.toFixed(5)})
