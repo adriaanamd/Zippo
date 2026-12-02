@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ApiClientError, apiFetch } from "@/lib/api/client";
+import { ApiClientError, apiFetch, resolveMediaUrl } from "@/lib/api/client";
 import { useNotice } from "@/providers/NoticeProvider";
 import type { VendorDocumentDTO, VendorProfileDTO } from "@/components/vendor/VendorPortal";
 import {
@@ -204,6 +204,16 @@ export function VendorStoreTab({
                 <small className="mt-[3px] text-[7px] text-muted">
                   {doc.status.replaceAll("_", " ")}
                 </small>
+                {doc.file_url && (
+                  <a
+                    href={resolveMediaUrl(doc.file_url) ?? doc.file_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 text-[8px] font-semibold text-burgundy underline"
+                  >
+                    View document
+                  </a>
+                )}
               </span>
             </div>
           ))

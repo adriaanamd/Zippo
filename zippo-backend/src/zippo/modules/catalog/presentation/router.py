@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +28,11 @@ from zippo.modules.identity.presentation.dependencies import (
 from zippo.shared.domain.exceptions import ConflictError, NotFoundError
 from zippo.shared.domain.value_objects import GeoPoint, uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
+from zippo.shared.infrastructure.uploads import (
+    DOCUMENT_TYPES,
+    resolve_uploaded_file,
+    save_uploaded_file,
+)
 
 router = APIRouter(prefix="/v1", tags=["catalog"])
 
@@ -330,7 +336,54 @@ async def submit_vendor_document(
         doc_type=payload.doc_type,
         file_url=payload.file_url,
     )
-    return {"id": str(doc.id), "status": doc.status.value}
+    return {
+        "id": str(doc.id),
+        "doc_type": doc.doc_type,
+        "file_url": doc.file_url,
+        "status": doc.status.value,
+    }
+
+
+@router.post("/vendor/documents/upload", status_code=201)
+async def upload_vendor_document(
+    request: Request,
+    doc_type: str = Form(...),
+    file: UploadFile = File(...),
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER)),
+    service: CatalogService = Depends(get_catalog_service),
+) -> dict[str, str]:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    file_url = await save_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="vendor-docs",
+        prefix=str(vendor.id),
+        file=file,
+        allowed_types=DOCUMENT_TYPES,
+    )
+    doc = await service.submit_vendor_document(
+        owner_user_id=principal.user_id,
+        doc_type=doc_type,
+        file_url=file_url,
+    )
+    return {
+        "id": str(doc.id),
+        "doc_type": doc.doc_type,
+        "file_url": doc.file_url,
+        "status": doc.status.value,
+    }
+
+
+@router.get("/uploads/vendor-docs/{filename}")
+async def get_vendor_document_file(
+    filename: str,
+    request: Request,
+) -> FileResponse:
+    path, media_type = resolve_uploaded_file(
+        uploads_dir=request.app.state.settings.uploads_dir,
+        bucket="vendor-docs",
+        filename=filename,
+    )
+    return FileResponse(path, media_type=media_type)
 
 
 @router.get("/vendor/products", response_model=list[ProductResponse])
