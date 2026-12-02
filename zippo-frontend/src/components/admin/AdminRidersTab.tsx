@@ -50,16 +50,37 @@ export function AdminRidersTab({
   );
   const selected = riders.find((r) => r.id === selectedId) ?? null;
 
-  const handleApprove = async () => {
+  const handleApprove = async (reason: string) => {
     if (!selected) return;
     setBusy(true);
     try {
-      await apiFetch(`/v1/admin/riders/${selected.id}/verify`, { method: "POST" });
+      await apiFetch(`/v1/admin/riders/${selected.id}/verify`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
       showNotice(`${selected.full_name} verified.`);
       setSelectedId(null);
       await onRefresh();
     } catch (err) {
       showNotice(err instanceof ApiClientError ? err.message : "Failed to verify rider.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSuspend = async (reason: string) => {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/v1/admin/riders/${selected.id}/suspend`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      showNotice(`${selected.full_name} suspended.`);
+      setSelectedId(null);
+      await onRefresh();
+    } catch (err) {
+      showNotice(err instanceof ApiClientError ? err.message : "Failed to suspend rider.");
     } finally {
       setBusy(false);
     }
@@ -120,7 +141,8 @@ export function AdminRidersTab({
           documents={selected.documents}
           busy={busy}
           onClose={() => setSelectedId(null)}
-          onApprove={() => void handleApprove()}
+          onApprove={(reason) => void handleApprove(reason)}
+          onSuspend={handleSuspend}
         />
       )}
     </>
