@@ -90,11 +90,19 @@ class SqlAlchemyOrderRepository:
                     hide_sender_name=order.hide_sender_name,
                     gift_message=order.gift_message,
                     expected_recipient_code=order.expected_recipient_code,
+                    vendor_accept_deadline=order.vendor_accept_deadline,
+                    vendor_delay_minutes=order.vendor_delay_minutes,
+                    vendor_delay_reason=order.vendor_delay_reason,
+                    payout_id=order.payout_id,
                     created_at=order.created_at or datetime.now(UTC),
                 )
             )
         else:
             row.status = order.status.value
+            row.vendor_accept_deadline = order.vendor_accept_deadline
+            row.vendor_delay_minutes = order.vendor_delay_minutes
+            row.vendor_delay_reason = order.vendor_delay_reason
+            row.payout_id = order.payout_id
         await self._session.flush()
 
     async def append_event(self, event: OrderEvent) -> None:
@@ -157,6 +165,12 @@ class SqlAlchemyOrderRepository:
                 for e in row.events
             ],
             created_at=_utc(row.created_at),
+            vendor_accept_deadline=(
+                _utc(row.vendor_accept_deadline) if row.vendor_accept_deadline else None
+            ),
+            vendor_delay_minutes=row.vendor_delay_minutes,
+            vendor_delay_reason=row.vendor_delay_reason,
+            payout_id=row.payout_id,
         )
 
 

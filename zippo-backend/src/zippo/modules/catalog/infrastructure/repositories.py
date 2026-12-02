@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.catalog.domain.models import (
@@ -15,11 +15,13 @@ from zippo.modules.catalog.domain.models import (
     VendorApprovalStatus,
     VendorDocument,
     VendorHours,
+    VendorMember,
 )
 from zippo.modules.catalog.infrastructure.models import (
     ProductORM,
     VendorDocumentORM,
     VendorHoursORM,
+    VendorMemberORM,
     VendorORM,
 )
 from zippo.shared.domain.value_objects import GeoPoint, Money, uuid7
@@ -36,6 +38,13 @@ class SqlAlchemyVendorRepository:
     async def get_by_owner(self, owner_user_id: UUID) -> Vendor | None:
         stmt = select(VendorORM).where(VendorORM.owner_user_id == owner_user_id)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
+        if row is None:
+            member_stmt = (
+                select(VendorORM)
+                .join(VendorMemberORM, VendorMemberORM.vendor_id == VendorORM.id)
+                .where(VendorMemberORM.user_id == owner_user_id)
+            )
+            row = (await self._session.execute(member_stmt)).scalar_one_or_none()
         return self._to_domain(row) if row else None
 
     async def list_all(self) -> list[Vendor]:
@@ -58,8 +67,13 @@ class SqlAlchemyVendorRepository:
                 lng=vendor.point.lng,
                 hourly_capacity=vendor.hourly_capacity,
                 is_local=vendor.is_local,
+                is_open=vendor.is_open,
                 approval_status=vendor.approval_status.value,
                 reliability_score=vendor.reliability_score,
+                payout_method=vendor.payout_method,
+                payout_account_name=vendor.payout_account_name,
+                payout_account_number=vendor.payout_account_number,
+                payout_cadence=vendor.payout_cadence,
                 created_at=now,
                 hours=[
                     VendorHoursORM(
@@ -84,8 +98,27 @@ class SqlAlchemyVendorRepository:
             row.lng = vendor.point.lng
             row.hourly_capacity = vendor.hourly_capacity
             row.is_local = vendor.is_local
+            row.is_open = vendor.is_open
             row.approval_status = vendor.approval_status.value
             row.reliability_score = vendor.reliability_score
+            row.payout_method = vendor.payout_method
+            row.payout_account_name = vendor.payout_account_name
+            row.payout_account_number = vendor.payout_account_number
+            row.payout_cadence = vendor.payout_cadence
+            if vendor.hours is not None:
+                row.hours.clear()
+                await self._session.flush()
+                row.hours.extend(
+                    VendorHoursORM(
+                        id=uuid7(),
+                        vendor_id=vendor.id,
+                        weekday=h.weekday,
+                        open_time=h.open_time,
+                        close_time=h.close_time,
+                        is_closed=h.is_closed,
+                    )
+                    for h in vendor.hours
+                )
         await self._session.flush()
 
     @staticmethod
@@ -101,8 +134,13 @@ class SqlAlchemyVendorRepository:
             point=GeoPoint(lat=row.lat, lng=row.lng),
             hourly_capacity=row.hourly_capacity,
             is_local=row.is_local,
+            is_open=row.is_open,
             approval_status=VendorApprovalStatus(row.approval_status),
             reliability_score=row.reliability_score,
+            payout_method=row.payout_method,
+            payout_account_name=row.payout_account_name,
+            payout_account_number=row.payout_account_number,
+            payout_cadence=row.payout_cadence,
             hours=[
                 VendorHours(
                     weekday=h.weekday,
@@ -113,6 +151,58 @@ class SqlAlchemyVendorRepository:
                 for h in row.hours
             ],
         )
+
+
+class SqlAlchemyVendorMemberRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def list_by_vendor(self, vendor_id: UUID) -> list[VendorMember]:
+        stmt = select(VendorMemberORM).where(VendorMemberORM.vendor_id == vendor_id)
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [
+            VendorMember(id=r.id, vendor_id=r.vendor_id, user_id=r.user_id, role=r.role)
+            for r in rows
+        ]
+
+    async def get_by_user(self, user_id: UUID) -> VendorMember | None:
+        stmt = select(VendorMemberORM).where(VendorMemberORM.user_id == user_id)
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
+        if row is None:
+            return None
+        return VendorMember(id=row.id, vendor_id=row.vendor_id, user_id=row.user_id, role=row.role)
+
+    async def save(self, member: VendorMember) -> None:
+        existing = (
+            await self._session.execute(
+                select(VendorMemberORM).where(
+                    VendorMemberORM.vendor_id == member.vendor_id,
+                    VendorMemberORM.user_id == member.user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            self._session.add(
+                VendorMemberORM(
+                    id=member.id,
+                    vendor_id=member.vendor_id,
+                    user_id=member.user_id,
+                    role=member.role,
+                )
+            )
+        else:
+            existing.role = member.role
+        await self._session.flush()
+
+    async def remove(self, vendor_id: UUID, user_id: UUID) -> bool:
+        res = await self._session.execute(
+            delete(VendorMemberORM).where(
+                VendorMemberORM.vendor_id == vendor_id,
+                VendorMemberORM.user_id == user_id,
+            )
+        )
+        await self._session.flush()
+        return bool(res.rowcount)
 
 
 class SqlAlchemyVendorDocumentRepository:

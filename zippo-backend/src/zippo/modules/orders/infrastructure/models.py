@@ -55,6 +55,12 @@ class OrderORM(Base):
     hide_sender_name: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     gift_message: Mapped[str] = mapped_column(String(300), default="", nullable=False)
     expected_recipient_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    vendor_accept_deadline: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    vendor_delay_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    vendor_delay_reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    payout_id: Mapped[UUID | None] = mapped_column(ForeignKey("payouts.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     events: Mapped[list[OrderEventORM]] = relationship(

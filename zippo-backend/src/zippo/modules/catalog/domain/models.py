@@ -48,6 +48,14 @@ class VendorDocument:
     status: VendorApprovalStatus = VendorApprovalStatus.PENDING_REVIEW
 
 
+@dataclass(frozen=True, slots=True)
+class VendorMember:
+    id: UUID
+    vendor_id: UUID
+    user_id: UUID
+    role: str
+
+
 @dataclass
 class Vendor:
     """Vendor aggregate root (local Olongapo/Zambales shop)."""
@@ -61,10 +69,15 @@ class Vendor:
     point: GeoPoint
     hourly_capacity: int = 6
     is_local: bool = True
+    is_open: bool = True
     approval_status: VendorApprovalStatus = VendorApprovalStatus.PENDING_REVIEW
     reliability_score: float = 1.0
     hours: list[VendorHours] = field(default_factory=list)
     logo_url: str | None = None
+    payout_method: str = ""
+    payout_account_name: str = ""
+    payout_account_number: str = ""
+    payout_cadence: str = "weekly"
 
     def approve(self) -> None:
         self.approval_status = VendorApprovalStatus.APPROVED
@@ -73,7 +86,7 @@ class Vendor:
         self.approval_status = VendorApprovalStatus.SUSPENDED
 
     def is_open_for_window(self, window_start_local: datetime) -> bool:
-        if self.approval_status != VendorApprovalStatus.APPROVED:
+        if self.approval_status != VendorApprovalStatus.APPROVED or not self.is_open:
             return False
         if not self.hours:
             return True

@@ -213,6 +213,15 @@ class SqlAlchemyVendorPayoutRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
+    async def get_by_id(self, payout_id: UUID) -> VendorPayout | None:
+        row = await self._session.get(VendorPayoutORM, payout_id)
+        return self._to_domain(row) if row else None
+
+    async def list_all(self) -> list[VendorPayout]:
+        stmt = select(VendorPayoutORM).order_by(VendorPayoutORM.created_at.desc())
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [self._to_domain(r) for r in rows]
+
     async def list_by_vendor(self, vendor_id: UUID) -> list[VendorPayout]:
         stmt = (
             select(VendorPayoutORM)
@@ -220,34 +229,48 @@ class SqlAlchemyVendorPayoutRepository:
             .order_by(VendorPayoutORM.created_at.desc())
         )
         rows = (await self._session.execute(stmt)).scalars().all()
-        return [
-            VendorPayout(
-                id=r.id,
-                vendor_id=r.vendor_id,
-                period_label=r.period_label,
-                gross=Money(centavos=r.gross_centavos),
-                commission=Money(centavos=r.commission_centavos),
-                net=Money(centavos=r.net_centavos),
-                status=r.status,
-                created_at=_utc(r.created_at),
-            )
-            for r in rows
-        ]
+        return [self._to_domain(r) for r in rows]
 
     async def save(self, payout: VendorPayout) -> None:
-        self._session.add(
-            VendorPayoutORM(
-                id=payout.id,
-                vendor_id=payout.vendor_id,
-                period_label=payout.period_label,
-                gross_centavos=payout.gross.centavos,
-                commission_centavos=payout.commission.centavos,
-                net_centavos=payout.net.centavos,
-                status=payout.status,
-                created_at=payout.created_at,
+        row = await self._session.get(VendorPayoutORM, payout.id)
+        if row is None:
+            self._session.add(
+                VendorPayoutORM(
+                    id=payout.id,
+                    vendor_id=payout.vendor_id,
+                    period_label=payout.period_label,
+                    gross_centavos=payout.gross.centavos,
+                    commission_centavos=payout.commission.centavos,
+                    net_centavos=payout.net.centavos,
+                    status=payout.status,
+                    paid_at=payout.paid_at,
+                    transfer_reference=payout.transfer_reference,
+                    paid_by=payout.paid_by,
+                    created_at=payout.created_at,
+                )
             )
-        )
+        else:
+            row.status = payout.status
+            row.paid_at = payout.paid_at
+            row.transfer_reference = payout.transfer_reference
+            row.paid_by = payout.paid_by
         await self._session.flush()
+
+    @staticmethod
+    def _to_domain(r: VendorPayoutORM) -> VendorPayout:
+        return VendorPayout(
+            id=r.id,
+            vendor_id=r.vendor_id,
+            period_label=r.period_label,
+            gross=Money(centavos=r.gross_centavos),
+            commission=Money(centavos=r.commission_centavos),
+            net=Money(centavos=r.net_centavos),
+            status=r.status,
+            paid_at=_utc(r.paid_at) if r.paid_at else None,
+            transfer_reference=r.transfer_reference,
+            paid_by=r.paid_by,
+            created_at=_utc(r.created_at),
+        )
 
 
 class SqlAlchemyBuyerStrikeRepository:

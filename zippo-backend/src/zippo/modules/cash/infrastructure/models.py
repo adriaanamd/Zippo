@@ -76,6 +76,9 @@ class VendorPayoutORM(Base):
     commission_centavos: Mapped[int] = mapped_column(BigInteger, nullable=False)
     net_centavos: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="scheduled", nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    transfer_reference: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    paid_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 

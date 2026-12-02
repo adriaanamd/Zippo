@@ -40,10 +40,15 @@ class VendorORM(Base):
     lng: Mapped[float] = mapped_column(Float, nullable=False)
     hourly_capacity: Mapped[int] = mapped_column(Integer, default=6, nullable=False)
     is_local: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_open: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     approval_status: Mapped[str] = mapped_column(
         String(32), default="pending_review", nullable=False
     )
     reliability_score: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    payout_method: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    payout_account_name: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    payout_account_number: Mapped[str] = mapped_column(String(128), default="", nullable=False)
+    payout_cadence: Mapped[str] = mapped_column(String(32), default="weekly", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     hours: Mapped[list[VendorHoursORM]] = relationship(
@@ -51,6 +56,19 @@ class VendorORM(Base):
         cascade="all, delete-orphan",
         lazy="selectin",
     )
+
+
+class VendorMemberORM(Base):
+    __tablename__ = "vendor_members"
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+    vendor_id: Mapped[UUID] = mapped_column(
+        ForeignKey("vendors.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(String(32), nullable=False)
 
 
 class VendorHoursORM(Base):

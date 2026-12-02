@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 from uuid import UUID
 
-from zippo.modules.catalog.domain.models import Product, Vendor, VendorDocument
+from zippo.modules.catalog.domain.models import Product, Vendor, VendorDocument, VendorMember
 
 
 class VendorRepository(Protocol):
@@ -16,6 +16,16 @@ class VendorRepository(Protocol):
     async def list_all(self) -> list[Vendor]: ...
 
     async def save(self, vendor: Vendor) -> None: ...
+
+
+class VendorMemberRepository(Protocol):
+    async def list_by_vendor(self, vendor_id: UUID) -> list[VendorMember]: ...
+
+    async def get_by_user(self, user_id: UUID) -> VendorMember | None: ...
+
+    async def save(self, member: VendorMember) -> None: ...
+
+    async def remove(self, vendor_id: UUID, user_id: UUID) -> bool: ...
 
 
 class VendorDocumentRepository(Protocol):

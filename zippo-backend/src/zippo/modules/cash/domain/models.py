@@ -141,6 +141,9 @@ class VendorPayout:
     net: Money
     status: str
     created_at: datetime
+    paid_at: datetime | None = None
+    transfer_reference: str = ""
+    paid_by: UUID | None = None
 
 
 @dataclass(frozen=True, slots=True)

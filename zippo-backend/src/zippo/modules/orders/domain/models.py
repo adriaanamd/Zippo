@@ -77,6 +77,10 @@ class Order:
     status: OrderStatus = OrderStatus.AWAITING_VENDOR
     events: list[OrderEvent] = field(default_factory=list)
     created_at: datetime | None = None
+    vendor_accept_deadline: datetime | None = None
+    vendor_delay_minutes: int = 0
+    vendor_delay_reason: str = ""
+    payout_id: UUID | None = None
 
     def __post_init__(self) -> None:
         if self.quantity <= 0:
