@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
+from zippo.modules.catalog.domain.models import VendorApprovalStatus
 from zippo.modules.catalog.domain.ports import ProductRepository, VendorRepository
 from zippo.modules.dispatch.domain.ports import DeliveryAssignmentRepository, RiderRepository
 from zippo.modules.identity.domain.ports import UserRepository
@@ -149,6 +151,27 @@ class OrderService:
         vendor = await self._vendors.get_by_id(product.vendor_id)
         if vendor is None:
             raise NotFoundError("Vendor not found")
+        if vendor.approval_status != VendorApprovalStatus.APPROVED:
+            raise ConflictError("Vendor is not approved to accept orders")
+        if not vendor.is_open:
+            raise ConflictError("Vendor store is currently paused")
+        local_start = (
+            window_start.astimezone(ZoneInfo("Asia/Manila"))
+            if window_start.tzinfo is not None
+            else window_start
+        )
+        if not vendor.is_open_for_window(local_start):
+            raise ConflictError("Vendor is closed during the requested delivery window")
+        target_hour = window_start.replace(minute=0, second=0, microsecond=0)
+        existing_vendor_orders = await self._orders.list_by_vendor(vendor.id)
+        same_hour_count = sum(
+            1
+            for o in existing_vendor_orders
+            if o.status != OrderStatus.CANCELLED
+            and o.window.start.replace(minute=0, second=0, microsecond=0) == target_hour
+        )
+        if same_hour_count >= vendor.hourly_capacity:
+            raise ConflictError("Vendor has reached hourly order capacity for this window")
 
         if expected_recipient_code is not None and not is_surprise:
             cleaned_pin = expected_recipient_code.strip()
