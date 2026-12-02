@@ -112,8 +112,8 @@ export function VendorTrackingMap({
     <section className={`${dataCardClass} mt-[18px]`}>
       <div className={cardHeadingClass}>
         <div>
-          <span className={eyebrowClass()}>Live delivery tracking</span>
-          <h2 className="m-0 text-[23px]">Store, riders & active drop-offs</h2>
+          <span className={eyebrowClass()}>Live pickup tracking</span>
+          <h2 className="m-0 text-[23px]">Store & assigned rider GPS</h2>
         </div>
         <StatusPill>
           {activeOrders.length} active · {ridersLiveCount} rider GPS live
@@ -152,7 +152,7 @@ export function VendorTrackingMap({
         variant="vendor"
         pins={pins}
         routes={routes}
-        badge="S Store · R Rider GPS · D Drop-off"
+        badge="S Store · R Rider GPS (recipient drop-off masked)"
       />
     </section>
   );

@@ -277,7 +277,13 @@ def _to_order_resp(
     rider_lng: float | None = None,
     recipient_pin: str | None = None,
     proof_photo_url: str | None = None,
+    mask_recipient_privacy: bool = False,
 ) -> OrderResponse:
+    visible_addr = (
+        order.visible_address_for_role(is_assigned_active_rider=False, is_admin=False)
+        if mask_recipient_privacy
+        else order.recipient_address
+    )
     return OrderResponse(
         id=order.id,
         order_code=order.order_code,
@@ -298,12 +304,16 @@ def _to_order_resp(
         vendor_area=vendor_area,
         vendor_lat=vendor_lat,
         vendor_lng=vendor_lng,
-        recipient_address=order.recipient_address,
-        recipient_lat=order.recipient_point.lat,
-        recipient_lng=order.recipient_point.lng,
-        prepay_address=order.prepay_address,
-        prepay_lat=order.prepay_point.lat if order.prepay_point else None,
-        prepay_lng=order.prepay_point.lng if order.prepay_point else None,
+        recipient_address=visible_addr,
+        recipient_lat=None if mask_recipient_privacy else order.recipient_point.lat,
+        recipient_lng=None if mask_recipient_privacy else order.recipient_point.lng,
+        prepay_address="" if mask_recipient_privacy else order.prepay_address,
+        prepay_lat=None
+        if mask_recipient_privacy
+        else (order.prepay_point.lat if order.prepay_point else None),
+        prepay_lng=None
+        if mask_recipient_privacy
+        else (order.prepay_point.lng if order.prepay_point else None),
         gift_message=order.gift_message,
         hide_sender_name=order.hide_sender_name,
         delivery_notes=order.delivery_notes,
@@ -334,6 +344,7 @@ async def _enrich_orders(
     *,
     include_rider_tracking: bool = False,
     include_buyer_pin: bool = False,
+    mask_recipient_privacy: bool = False,
 ) -> list[OrderResponse]:
     if not orders:
         return []
@@ -438,6 +449,7 @@ async def _enrich_orders(
                     else None
                 ),
                 proof_photo_url=proofs_by_order.get(o.id),
+                mask_recipient_privacy=mask_recipient_privacy,
             )
         )
     return out
@@ -579,7 +591,12 @@ async def list_vendor_orders(
     if vendor is None:
         return []
     orders = await SqlAlchemyOrderRepository(session).list_by_vendor(vendor.id)
-    return await _enrich_orders(orders, session, include_rider_tracking=True)
+    return await _enrich_orders(
+        orders,
+        session,
+        include_rider_tracking=True,
+        mask_recipient_privacy=True,
+    )
 
 
 @router.patch("/vendor/orders/{order_id}", response_model=OrderResponse)
@@ -596,7 +613,7 @@ async def update_vendor_order_status(
         target_status=payload.status,
         reason=payload.reason,
     )
-    return (await _enrich_orders([order], session))[0]
+    return (await _enrich_orders([order], session, mask_recipient_privacy=True))[0]
 
 
 @router.post("/vendor/orders/{order_id}/delay", response_model=OrderResponse)
@@ -613,7 +630,7 @@ async def report_vendor_order_delay(
         delay_minutes=payload.delay_minutes,
         reason=payload.reason,
     )
-    return (await _enrich_orders([order], session))[0]
+    return (await _enrich_orders([order], session, mask_recipient_privacy=True))[0]
 
 
 @router.post("/rider/jobs/{order_id}/pickup", response_model=OrderResponse)
