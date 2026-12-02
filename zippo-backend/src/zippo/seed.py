@@ -14,10 +14,17 @@ from zippo.modules.admin.infrastructure import (
     SqlAlchemyConfigVersionRepository,
     SqlAlchemyFeatureFlagRepository,
 )
-from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor, VendorHours
+from zippo.modules.catalog.domain.models import (
+    Product,
+    ProductTier,
+    Vendor,
+    VendorHours,
+    VendorMember,
+)
 from zippo.modules.catalog.infrastructure.models import VendorORM
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
+    SqlAlchemyVendorMemberRepository,
     SqlAlchemyVendorRepository,
 )
 from zippo.modules.dispatch.domain.models import Rider, RiderShift, ServiceZone, ShiftStatus
@@ -144,6 +151,23 @@ async def _ensure_role_accounts(
     }
 
 
+async def _ensure_demo_vendor_staff(
+    session: AsyncSession,
+    accounts: dict[str, User],
+) -> None:
+    vendor = await SqlAlchemyVendorRepository(session).get_by_owner(accounts["vendor_owner"].id)
+    if vendor is None:
+        return
+    await SqlAlchemyVendorMemberRepository(session).save(
+        VendorMember(
+            id=uuid7(),
+            vendor_id=vendor.id,
+            user_id=accounts["vendor_staff"].id,
+            role=UserRole.VENDOR_STAFF.value,
+        )
+    )
+
+
 async def seed_staging_data(session: AsyncSession) -> None:
     """Populate realistic Olongapo City vendors, products, zones, riders, and configs."""
     hasher = Argon2PasswordHasher()
@@ -151,7 +175,8 @@ async def seed_staging_data(session: AsyncSession) -> None:
     user_repo = SqlAlchemyUserRepository(session)
     existing = (await session.execute(select(VendorORM).limit(1))).scalar_one_or_none()
     if existing is not None:
-        await _ensure_role_accounts(user_repo, hasher, now)
+        accounts = await _ensure_role_accounts(user_repo, hasher, now)
+        await _ensure_demo_vendor_staff(session, accounts)
         await session.commit()
         return
 
@@ -236,6 +261,7 @@ async def seed_staging_data(session: AsyncSession) -> None:
         v.approve()
         await vendor_repo.save(v)
         vendor_ids[shop] = v.id
+    await _ensure_demo_vendor_staff(session, role_accounts)
 
     name_parts = {
         "Flowers": (

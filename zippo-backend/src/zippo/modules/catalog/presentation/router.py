@@ -9,20 +9,23 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.catalog.application.use_cases import CatalogService
-from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor
+from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor, VendorMember
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorDocumentRepository,
+    SqlAlchemyVendorMemberRepository,
     SqlAlchemyVendorRepository,
 )
 from zippo.modules.identity.domain.models import UserRole
+from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_db_session,
     get_event_bus,
     require_roles,
 )
-from zippo.shared.domain.value_objects import GeoPoint
+from zippo.shared.domain.exceptions import ConflictError, NotFoundError
+from zippo.shared.domain.value_objects import GeoPoint, uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
 router = APIRouter(prefix="/v1", tags=["catalog"])
@@ -130,6 +133,17 @@ class ProductResponse(BaseModel):
 
 class CsvImportRequest(BaseModel):
     csv_text: str
+
+
+class StaffInviteRequest(BaseModel):
+    email: str
+
+
+class StaffMemberResponse(BaseModel):
+    user_id: UUID
+    email: str
+    full_name: str
+    role: str
 
 
 def _vendor_to_resp(v: Vendor) -> VendorResponse:
@@ -383,3 +397,73 @@ async def import_vendor_products_csv(
         csv_text=payload.csv_text,
     )
     return {"imported_count": res.imported_count}
+
+
+@router.get("/vendor/staff", response_model=list[StaffMemberResponse])
+async def list_vendor_staff(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    session: AsyncSession = Depends(get_db_session),
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[StaffMemberResponse]:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    members = await SqlAlchemyVendorMemberRepository(session).list_by_vendor(vendor.id)
+    user_repo = SqlAlchemyUserRepository(session)
+    out: list[StaffMemberResponse] = []
+    for m in members:
+        u = await user_repo.get_by_id(m.user_id)
+        if u is not None:
+            out.append(
+                StaffMemberResponse(
+                    user_id=u.id,
+                    email=u.email,
+                    full_name=u.full_name,
+                    role=m.role,
+                )
+            )
+    return out
+
+
+@router.post("/vendor/staff", response_model=StaffMemberResponse, status_code=201)
+async def add_vendor_staff(
+    payload: StaffInviteRequest,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER)),
+    session: AsyncSession = Depends(get_db_session),
+    service: CatalogService = Depends(get_catalog_service),
+) -> StaffMemberResponse:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    user_repo = SqlAlchemyUserRepository(session)
+    target = await user_repo.get_by_email(payload.email.strip().lower())
+    if target is None:
+        raise NotFoundError("No ZIPPO account found with that email")
+    if target.id == vendor.owner_user_id:
+        raise ConflictError("Shop owner already has full access")
+    if UserRole.VENDOR_STAFF not in target.roles:
+        target.roles = {*target.roles, UserRole.VENDOR_STAFF}
+        await user_repo.save(target)
+    await SqlAlchemyVendorMemberRepository(session).save(
+        VendorMember(
+            id=uuid7(),
+            vendor_id=vendor.id,
+            user_id=target.id,
+            role=UserRole.VENDOR_STAFF.value,
+        )
+    )
+    return StaffMemberResponse(
+        user_id=target.id,
+        email=target.email,
+        full_name=target.full_name,
+        role=UserRole.VENDOR_STAFF.value,
+    )
+
+
+@router.delete("/vendor/staff/{user_id}", status_code=204)
+async def remove_vendor_staff(
+    user_id: UUID,
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER)),
+    session: AsyncSession = Depends(get_db_session),
+    service: CatalogService = Depends(get_catalog_service),
+) -> None:
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    removed = await SqlAlchemyVendorMemberRepository(session).remove(vendor.id, user_id)
+    if not removed:
+        raise NotFoundError("Staff member not found for this shop")
