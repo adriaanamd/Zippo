@@ -41,7 +41,38 @@ export function AdminConfigurationTab({
   const [epsilonPct, setEpsilonPct] = useState<number>(
     Number(latestPayload.m2_epsilon_pct ?? 10),
   );
+  const feeRules = (latestPayload.delivery_fee_rules ?? {}) as Record<string, unknown>;
+  const [strikeBlockAfter, setStrikeBlockAfter] = useState<number>(
+    Number(latestPayload.cod_strike_block_after ?? 3),
+  );
+  const [deliveryBasePhp, setDeliveryBasePhp] = useState<number>(
+    Math.round(Number(feeRules.base_fee_centavos ?? 6000) / 100),
+  );
+  const [distanceStepKm, setDistanceStepKm] = useState<number>(
+    Number(feeRules.distance_step_km ?? 2),
+  );
+  const [distanceStepFeePhp, setDistanceStepFeePhp] = useState<number>(
+    Math.round(Number(feeRules.distance_step_fee_centavos ?? 1000) / 100),
+  );
+  const [peakSurchargePhp, setPeakSurchargePhp] = useState<number>(
+    Math.round(Number(feeRules.peak_surcharge_centavos ?? 1500) / 100),
+  );
+  const [peakStartHour, setPeakStartHour] = useState<number>(
+    Number(feeRules.peak_start_hour ?? 17),
+  );
+  const [peakEndHour, setPeakEndHour] = useState<number>(
+    Number(feeRules.peak_end_hour ?? 20),
+  );
+  const initialWeights = (latestPayload.m1_weights ?? {}) as Record<string, unknown>;
+  const [m1Weights, setM1Weights] = useState({
+    w_occasion: Number(initialWeights.w_occasion ?? 0.35),
+    w_recipient: Number(initialWeights.w_recipient ?? 0.25),
+    w_tier: Number(initialWeights.w_tier ?? 0.15),
+    w_local: Number(initialWeights.w_local ?? 0.15),
+    w_freshness: Number(initialWeights.w_freshness ?? 0.1),
+  });
   const [saving, setSaving] = useState(false);
+  const m1WeightTotal = Object.values(m1Weights).reduce((sum, weight) => sum + weight, 0);
 
   const handlePublish = async () => {
     if (!versionTag.trim()) return;
@@ -58,6 +89,16 @@ export function AdminConfigurationTab({
             commission_pct: commissionPct,
             rider_cash_cap_centavos: Math.round(riderCapPhp * 100),
             m2_epsilon_pct: epsilonPct,
+            cod_strike_block_after: strikeBlockAfter,
+            m1_weights: m1Weights,
+            delivery_fee_rules: {
+              base_fee_centavos: Math.round(deliveryBasePhp * 100),
+              distance_step_km: distanceStepKm,
+              distance_step_fee_centavos: Math.round(distanceStepFeePhp * 100),
+              peak_surcharge_centavos: Math.round(peakSurchargePhp * 100),
+              peak_start_hour: peakStartHour,
+              peak_end_hour: peakEndHour,
+            },
           },
         }),
       });
@@ -130,22 +171,134 @@ export function AdminConfigurationTab({
             />
           </label>
           <label className={fieldLabelClass}>
+            COD strike block threshold
+            <input
+              className={fieldInputClass}
+              type="number"
+              min={1}
+              max={10}
+              step={1}
+              value={strikeBlockAfter}
+              onChange={(e) => setStrikeBlockAfter(Number(e.target.value))}
+            />
+          </label>
+          <label className={fieldLabelClass}>
             M2 exploration rate (%)
             <input
               className={fieldInputClass}
               type="number"
+              min={0}
+              max={25}
+              step={1}
               value={epsilonPct}
               onChange={(e) => setEpsilonPct(Number(e.target.value))}
             />
           </label>
+          <label className={fieldLabelClass}>
+            Default delivery base fee (PHP)
+            <input
+              className={fieldInputClass}
+              type="number"
+              min={0}
+              step={1}
+              value={deliveryBasePhp}
+              onChange={(e) => setDeliveryBasePhp(Number(e.target.value))}
+            />
+          </label>
+          <label className={fieldLabelClass}>
+            Distance fee band (km)
+            <input
+              className={fieldInputClass}
+              type="number"
+              min={0.5}
+              step={0.5}
+              value={distanceStepKm}
+              onChange={(e) => setDistanceStepKm(Number(e.target.value))}
+            />
+          </label>
+          <label className={fieldLabelClass}>
+            Fee per distance band (PHP)
+            <input
+              className={fieldInputClass}
+              type="number"
+              min={0}
+              step={1}
+              value={distanceStepFeePhp}
+              onChange={(e) => setDistanceStepFeePhp(Number(e.target.value))}
+            />
+          </label>
+          <label className={fieldLabelClass}>
+            Peak window surcharge (PHP)
+            <input
+              className={fieldInputClass}
+              type="number"
+              min={0}
+              step={1}
+              value={peakSurchargePhp}
+              onChange={(e) => setPeakSurchargePhp(Number(e.target.value))}
+            />
+          </label>
+          <label className={fieldLabelClass}>
+            Peak start hour (24-hour)
+            <input
+              className={fieldInputClass}
+              type="number"
+              min={0}
+              max={23}
+              step={1}
+              value={peakStartHour}
+              onChange={(e) => setPeakStartHour(Number(e.target.value))}
+            />
+          </label>
+          <label className={fieldLabelClass}>
+            Peak end hour (24-hour)
+            <input
+              className={fieldInputClass}
+              type="number"
+              min={0}
+              max={23}
+              step={1}
+              value={peakEndHour}
+              onChange={(e) => setPeakEndHour(Number(e.target.value))}
+            />
+          </label>
+          {(
+            [
+              ["w_occasion", "M1 occasion match"],
+              ["w_recipient", "M1 recipient match"],
+              ["w_tier", "M1 tier fit"],
+              ["w_local", "M1 local vendor bonus"],
+              ["w_freshness", "M1 freshness"],
+            ] as const
+          ).map(([key, label]) => (
+            <label className={fieldLabelClass} key={key}>
+              {label} weight (0–1)
+              <input
+                className={fieldInputClass}
+                type="number"
+                min={0}
+                max={1}
+                step={0.01}
+                value={m1Weights[key]}
+                onChange={(e) =>
+                  setM1Weights((current) => ({ ...current, [key]: Number(e.target.value) }))
+                }
+              />
+            </label>
+          ))}
         </div>
         <button
           className={buttonClass({ className: "mt-[25px]" })}
-          disabled={saving}
+          disabled={saving || Math.abs(m1WeightTotal - 1) > 0.01}
           onClick={() => void handlePublish()}
         >
           {saving ? "Publishing…" : "Save new version"}
         </button>
+        {Math.abs(m1WeightTotal - 1) > 0.01 && (
+          <p className="mt-2 text-[9px] text-crimson">
+            M1 weights must add up to 1. Current total: {m1WeightTotal.toFixed(2)}.
+          </p>
+        )}
       </section>
       <aside className={dataCardClass}>
         <span className={eyebrowClass()}>Version history</span>

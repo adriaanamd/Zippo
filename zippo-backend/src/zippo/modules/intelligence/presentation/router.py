@@ -13,7 +13,10 @@ from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
-from zippo.modules.admin.infrastructure import load_active_config_payload
+from zippo.modules.admin.infrastructure import (
+    SqlAlchemyFeatureFlagRepository,
+    load_active_config_payload,
+)
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_db_session,
@@ -28,6 +31,7 @@ from zippo.modules.intelligence.domain.m3_optimizer import (
     CandidateRider,
     RoadFactorTravelTimeAdapter,
 )
+from zippo.modules.intelligence.domain.m1_filter import M1Weights
 from zippo.modules.intelligence.infrastructure.repositories import (
     SqlAlchemyRecommendationRunRepository,
 )
@@ -137,7 +141,22 @@ async def create_gift_request(
     payload: GiftRequestPayload,
     principal: AuthPrincipal | None = Depends(get_optional_principal),
     service: IntelligencePipelineService = Depends(get_intelligence_service),
+    session: AsyncSession = Depends(get_db_session),
 ) -> GiftRequestResponse:
+    config_version, config = await load_active_config_payload(session)
+    configured_weights = config.get("m1_weights", {})
+    if not isinstance(configured_weights, dict):
+        configured_weights = {}
+    weights = M1Weights(
+        version=config_version or "m1-v1.0",
+        w_occasion=float(configured_weights.get("w_occasion", 0.35)),
+        w_recipient=float(configured_weights.get("w_recipient", 0.25)),
+        w_tier=float(configured_weights.get("w_tier", 0.15)),
+        w_local=float(configured_weights.get("w_local", 0.15)),
+        w_freshness=float(configured_weights.get("w_freshness", 0.10)),
+    )
+    flags = await SqlAlchemyFeatureFlagRepository(session).list_all()
+    m2_flag = next((flag for flag in flags if flag.key == "m2.content_recommender"), None)
     out = await service.recommend_gifts(
         buyer_id=principal.user_id if principal else None,
         occasion=payload.occasion,
@@ -147,6 +166,8 @@ async def create_gift_request(
         delivery_area=payload.delivery_area,
         window_start=payload.window_start,
         window_end=payload.window_end,
+        weights=weights,
+        m2_force_fail=m2_flag is not None and not m2_flag.enabled,
     )
     return GiftRequestResponse(
         run_id=out.run_id,

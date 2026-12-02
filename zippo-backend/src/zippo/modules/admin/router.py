@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+import math
 from typing import Literal
 from typing import Any
 from uuid import UUID
@@ -140,6 +141,76 @@ class PayoutGenerateRequest(BaseModel):
 
 class PayoutMarkPaidRequest(BaseModel):
     transfer_reference: str
+
+
+def _validate_runtime_config(payload: dict[str, Any]) -> None:
+    numeric_bounds = {
+        "offer_timeout_seconds": (5, 600),
+        "cod_cap_centavos": (0, 100_000_000),
+        "service_fee_centavos": (0, 10_000_000),
+        "commission_pct": (0, 50),
+        "rider_cash_cap_centavos": (0, 100_000_000),
+        "m2_epsilon_pct": (0, 25),
+        "cod_strike_block_after": (1, 10),
+    }
+    for key, (minimum, maximum) in numeric_bounds.items():
+        value = payload.get(key)
+        if value is None:
+            continue
+        if (
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not minimum <= value <= maximum
+        ):
+            raise ValidationError(f"{key} is outside its supported range")
+        if key in {"offer_timeout_seconds", "cod_strike_block_after"} and int(value) != value:
+            raise ValidationError(f"{key} must be a whole number")
+
+    weights = payload.get("m1_weights")
+    if weights is not None:
+        weight_keys = {"w_occasion", "w_recipient", "w_tier", "w_local", "w_freshness"}
+        if not isinstance(weights, dict) or not weight_keys.issubset(weights):
+            raise ValidationError("All five M1 weights are required")
+        values = [weights[key] for key in weight_keys]
+        if any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            or not 0 <= value <= 1
+            for value in values
+        ) or not math.isclose(sum(values), 1.0, abs_tol=0.01):
+            raise ValidationError("M1 weights must be between 0 and 1 and sum to 1")
+
+    fee_rules = payload.get("delivery_fee_rules")
+    if fee_rules is not None:
+        if not isinstance(fee_rules, dict):
+            raise ValidationError("delivery_fee_rules must be an object")
+        fee_bounds = {
+            "base_fee_centavos": (0, 10_000_000),
+            "distance_step_fee_centavos": (0, 10_000_000),
+            "peak_surcharge_centavos": (0, 10_000_000),
+            "distance_step_km": (0.1, 100),
+            "peak_start_hour": (0, 23),
+            "peak_end_hour": (0, 23),
+        }
+        for key, (minimum, maximum) in fee_bounds.items():
+            value = fee_rules.get(key)
+            if value is None:
+                continue
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not minimum <= value <= maximum
+            ):
+                raise ValidationError(f"delivery_fee_rules.{key} is outside its supported range")
+            if key in {"peak_start_hour", "peak_end_hour"} and int(value) != value:
+                raise ValidationError(f"delivery_fee_rules.{key} must be a whole number")
+        start = fee_rules.get("peak_start_hour", 17)
+        end = fee_rules.get("peak_end_hour", 20)
+        if start == end:
+            raise ValidationError("Peak start and end hours must differ")
 
 
 @router.post("/vendors/{vendor_id}/approve")
@@ -357,6 +428,7 @@ async def publish_config_version(
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     service: AdminService = Depends(get_admin_service),
 ) -> dict[str, object]:
+    _validate_runtime_config(payload.payload)
     cfg = await service.publish_config_version(
         actor_id=principal.user_id,
         version_tag=payload.version_tag,
