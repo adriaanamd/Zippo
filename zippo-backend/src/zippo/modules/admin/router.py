@@ -17,6 +17,7 @@ from zippo.modules.admin.infrastructure import (
     SqlAlchemyAuditLogRepository,
     SqlAlchemyConfigVersionRepository,
     SqlAlchemyFeatureFlagRepository,
+    load_active_config_payload,
 )
 from zippo.modules.cash.domain.models import assert_buyer_cod_limit
 from zippo.modules.cash.infrastructure.models import (
@@ -65,10 +66,11 @@ from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
 
-def get_admin_service(
+async def get_admin_service(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> AdminService:
+    dispatch = await get_dispatch_service(request, session)
     return AdminService(
         audit_logs=SqlAlchemyAuditLogRepository(session),
         configs=SqlAlchemyConfigVersionRepository(session),
@@ -79,7 +81,7 @@ def get_admin_service(
         riders=SqlAlchemyRiderRepository(session),
         orders=SqlAlchemyOrderRepository(session),
         remittances=SqlAlchemyCashRemittanceRepository(session),
-        dispatch=get_dispatch_service(request, session),
+        dispatch=dispatch,
         clock=SystemClock(),
         ids=Uuid7Generator(),
     )
@@ -332,7 +334,8 @@ async def admin_record_cod_strike(
             )
         )).scalar_one()
     )
-    strike = await get_cash_service(request, session).record_buyer_strike(
+    cash_service = await get_cash_service(request, session)
+    strike = await cash_service.record_buyer_strike(
         buyer_id=order.buyer_id,
         order_id=order.id,
         reason=reason,
@@ -601,7 +604,13 @@ async def list_customers(
     principal: AuthPrincipal = Depends(require_roles(UserRole.OPS_ADMIN, UserRole.SUPER_ADMIN)),
     session: AsyncSession = Depends(get_db_session),
 ) -> list[dict[str, object]]:
-    base_cap_c = request.app.state.settings.default_new_buyer_cod_cap_centavos
+    _, active_config = await load_active_config_payload(session)
+    base_cap_c = int(
+        active_config.get(
+            "cod_cap_centavos", request.app.state.settings.default_new_buyer_cod_cap_centavos
+        )
+    )
+    block_after_strikes = max(1, int(active_config.get("cod_strike_block_after", 3)))
     all_users = (await session.execute(select(UserORM))).scalars().all()
     buyers = [u for u in all_users if any(r.role == UserRole.BUYER.value for r in u.roles)]
     order_counts = {
@@ -630,11 +639,12 @@ async def list_customers(
                 base_cap=Money(centavos=base_cap_c),
                 strike_count=strikes,
                 order_total=Money(centavos=0),
+                block_after_strikes=block_after_strikes,
             )
             cod_blocked = False
         except Exception:
             cod_blocked = True
-        if strikes >= 3 or cod_blocked:
+        if strikes >= block_after_strikes or cod_blocked:
             limit_c = 0
         elif strikes == 2:
             limit_c = base_cap_c // 2
@@ -796,7 +806,7 @@ async def generate_admin_vendor_payouts(
     service: AdminService = Depends(get_admin_service),
     request: Request = None,  # type: ignore[assignment]
 ) -> dict[str, object]:
-    cash_svc = get_cash_service(request, session)
+    cash_svc = await get_cash_service(request, session)
     period = (
         payload.period_label.strip()
         if payload and payload.period_label.strip()
@@ -838,7 +848,7 @@ async def mark_admin_vendor_payout_paid(
     service: AdminService = Depends(get_admin_service),
     request: Request = None,  # type: ignore[assignment]
 ) -> dict[str, object]:
-    cash_svc = get_cash_service(request, session)
+    cash_svc = await get_cash_service(request, session)
     payout = await cash_svc.mark_vendor_payout_paid(
         payout_id=payout_id,
         actor_id=principal.user_id,

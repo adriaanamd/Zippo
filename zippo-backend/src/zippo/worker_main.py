@@ -6,6 +6,7 @@ import asyncio
 import logging
 
 from zippo.config import get_settings
+from zippo.modules.admin.infrastructure import load_active_config_payload
 from zippo.modules.dispatch.application.coordinator import run_dispatch_and_late_risk_sweep
 from zippo.modules.dispatch.application.use_cases import DispatchService
 from zippo.modules.dispatch.infrastructure.repositories import (
@@ -38,6 +39,7 @@ async def run_dispatch_sweep_once() -> dict[str, int]:
     factory = build_session_factory(engine)
     try:
         async with session_scope(factory) as session:
+            _, config = await load_active_config_payload(session)
             dispatch_svc = DispatchService(
                 riders=SqlAlchemyRiderRepository(session),
                 rider_docs=SqlAlchemyRiderDocumentRepository(session),
@@ -50,7 +52,9 @@ async def run_dispatch_sweep_once() -> dict[str, int]:
                 clock=SystemClock(),
                 ids=Uuid7Generator(),
                 events=InMemoryEventBus(),
-                offer_timeout_seconds=settings.rider_offer_timeout_seconds,
+                offer_timeout_seconds=int(
+                    config.get("offer_timeout_seconds", settings.rider_offer_timeout_seconds)
+                ),
                 late_slack_threshold_seconds=settings.late_risk_slack_threshold_seconds,
             )
             notifier = NotificationService(

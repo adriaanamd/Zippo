@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zippo.modules.admin.infrastructure import load_active_config_payload
+from zippo.modules.cash.presentation.router import get_cash_service
 from zippo.modules.cash.infrastructure.models import CodCollectionORM
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.catalog.infrastructure.repositories import (
@@ -48,9 +50,6 @@ from zippo.modules.notifications.infrastructure import (
     StubNotificationSender,
 )
 from zippo.modules.orders.application.use_cases import (
-    BuyerStrikeRecorder,
-    CodRiskChecker,
-    DefaultCodRiskChecker,
     OrderService,
     ReadyOrderDispatcher,
 )
@@ -127,20 +126,13 @@ class _NotificationVendorAlerts:
         )
 
 
-def get_order_service(
+async def get_order_service(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> OrderService:
     settings = request.app.state.settings
-    risk_checker: CodRiskChecker = getattr(
-        request.app.state,
-        "cod_risk_checker_factory",
-        lambda _s: DefaultCodRiskChecker(settings.default_new_buyer_cod_cap_centavos),
-    )(session)
-    strike_factory = getattr(request.app.state, "strike_recorder_factory", None)
-    strike_recorder: BuyerStrikeRecorder | None = (
-        strike_factory(session) if strike_factory is not None else None
-    )
+    _, config = await load_active_config_payload(session)
+    cash_service = await get_cash_service(request, session)
     dispatcher_factory = getattr(request.app.state, "ready_order_dispatcher_factory", None)
     ready_dispatcher: ReadyOrderDispatcher | None = (
         dispatcher_factory(session) if dispatcher_factory is not None else None
@@ -154,15 +146,17 @@ def get_order_service(
         products=SqlAlchemyProductRepository(session),
         riders=SqlAlchemyRiderRepository(session),
         assignments=SqlAlchemyDeliveryAssignmentRepository(session),
-        cod_risk=risk_checker,
-        strike_recorder=strike_recorder,
+        cod_risk=cash_service,
+        strike_recorder=cash_service,
         prepay_lookup=_SqlAlchemyPrepayLookup(session),
         ready_dispatcher=ready_dispatcher,
         vendor_alerts=_NotificationVendorAlerts(session, sender),
         clock=SystemClock(),
         ids=Uuid7Generator(),
         events=get_event_bus(request),
-        service_fee_centavos=settings.default_service_fee_centavos,
+        service_fee_centavos=int(
+            config.get("service_fee_centavos", settings.default_service_fee_centavos)
+        ),
         prepay_fee_centavos=settings.default_prepay_stop_fee_centavos,
         vendor_accept_timeout_seconds=settings.vendor_accept_timeout_seconds,
     )

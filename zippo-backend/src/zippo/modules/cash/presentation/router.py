@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.cash.application.use_cases import CashService
+from zippo.modules.admin.infrastructure import load_active_config_payload
 from zippo.modules.cash.infrastructure.models import CashRemittanceORM, CodCollectionORM
 from zippo.modules.cash.infrastructure.repositories import (
     SqlAlchemyBuyerStrikeRepository,
@@ -41,11 +42,13 @@ from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 router = APIRouter(prefix="/v1", tags=["cash"])
 
 
-def get_cash_service(
+async def get_cash_service(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> CashService:
     settings = request.app.state.settings
+    _, config = await load_active_config_payload(session)
+    commission_pct = float(config.get("commission_pct", settings.default_commission_bps / 100))
     return CashService(
         orders=SqlAlchemyOrderRepository(session),
         riders=SqlAlchemyRiderRepository(session),
@@ -59,9 +62,14 @@ def get_cash_service(
         clock=SystemClock(),
         ids=Uuid7Generator(),
         events=get_event_bus(request),
-        rider_carry_cap_centavos=settings.default_rider_cash_cap_centavos,
-        new_buyer_cod_cap_centavos=settings.default_new_buyer_cod_cap_centavos,
-        commission_bps=settings.default_commission_bps,
+        rider_carry_cap_centavos=int(
+            config.get("rider_cash_cap_centavos", settings.default_rider_cash_cap_centavos)
+        ),
+        new_buyer_cod_cap_centavos=int(
+            config.get("cod_cap_centavos", settings.default_new_buyer_cod_cap_centavos)
+        ),
+        cod_strike_block_after=int(config.get("cod_strike_block_after", 3)),
+        commission_bps=round(commission_pct * 100),
     )
 
 

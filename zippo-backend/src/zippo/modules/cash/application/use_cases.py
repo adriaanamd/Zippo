@@ -57,6 +57,7 @@ class CashService:
         events: EventPublisher,
         rider_carry_cap_centavos: int = 500_000,
         new_buyer_cod_cap_centavos: int = 150_000,
+        cod_strike_block_after: int = 3,
         commission_bps: int = 1200,
         late_waiver_grace_minutes: int = 15,
     ) -> None:
@@ -74,6 +75,7 @@ class CashService:
         self._events = events
         self._carry_cap = rider_carry_cap_centavos
         self._base_cod_cap = Money(centavos=new_buyer_cod_cap_centavos)
+        self._cod_strike_block_after = max(1, cod_strike_block_after)
         self._commission_bps = commission_bps
         self._late_grace_minutes = late_waiver_grace_minutes
 
@@ -84,6 +86,7 @@ class CashService:
             base_cap=self._base_cod_cap,
             strike_count=strike_count,
             order_total=Money(centavos=order_total_centavos),
+            block_after_strikes=self._cod_strike_block_after,
         )
 
     async def record_cod_collection(

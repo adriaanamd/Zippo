@@ -124,6 +124,14 @@ class SqlAlchemyConfigVersionRepository:
         )
 
 
+async def load_active_config_payload(session: AsyncSession) -> tuple[str | None, dict[str, Any]]:
+    """Return the latest published runtime configuration and its version tag."""
+    config = await SqlAlchemyConfigVersionRepository(session).get_latest()
+    if config is None:
+        return None, {}
+    return config.version_tag, dict(config.payload)
+
+
 class SqlAlchemyFeatureFlagRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session

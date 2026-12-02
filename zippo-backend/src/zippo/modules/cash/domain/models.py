@@ -155,9 +155,11 @@ class BuyerCodStrike:
     created_at: datetime
 
 
-def compute_buyer_cod_limit(*, base_cap: Money, strike_count: int) -> Money:
+def compute_buyer_cod_limit(
+    *, base_cap: Money, strike_count: int, block_after_strikes: int = 3
+) -> Money:
     """FR-PAY-03 / FR-PAY-05: repeated strikes reduce limit then block COD ordering."""
-    if strike_count >= 3:
+    if strike_count >= max(1, block_after_strikes):
         return Money.zero()
     if strike_count == 2:
         return Money(centavos=base_cap.centavos // 2)
@@ -166,8 +168,18 @@ def compute_buyer_cod_limit(*, base_cap: Money, strike_count: int) -> Money:
     return base_cap
 
 
-def assert_buyer_cod_limit(*, base_cap: Money, strike_count: int, order_total: Money) -> None:
-    limit = compute_buyer_cod_limit(base_cap=base_cap, strike_count=strike_count)
+def assert_buyer_cod_limit(
+    *,
+    base_cap: Money,
+    strike_count: int,
+    order_total: Money,
+    block_after_strikes: int = 3,
+) -> None:
+    limit = compute_buyer_cod_limit(
+        base_cap=base_cap,
+        strike_count=strike_count,
+        block_after_strikes=block_after_strikes,
+    )
     if limit.centavos == 0:
         raise ForbiddenError("Buyer is blocked from COD ordering due to repeated COD strikes")
     if order_total > limit:

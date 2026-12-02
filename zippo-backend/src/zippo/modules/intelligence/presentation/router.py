@@ -13,6 +13,7 @@ from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
+from zippo.modules.admin.infrastructure import load_active_config_payload
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_db_session,
@@ -46,10 +47,11 @@ class _DefaultZoneChecker:
         return bool(area.strip())
 
 
-def get_intelligence_service(
+async def get_intelligence_service(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> IntelligencePipelineService:
+    _, config = await load_active_config_payload(session)
     rider_provider: CandidateRiderProvider = getattr(
         request.app.state, "rider_provider_factory", lambda _s: _DefaultRiderProvider()
     )(session)
@@ -66,7 +68,7 @@ def get_intelligence_service(
         zone_checker=zone_checker,
         clock=SystemClock(),
         ids=Uuid7Generator(),
-        epsilon=request.app.state.settings.m2_exploration_epsilon,
+        epsilon=float(config.get("m2_epsilon_pct", request.app.state.settings.m2_exploration_epsilon * 100)) / 100,
     )
 
 

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from zippo.modules.cash.infrastructure.models import CodCollectionORM, RiderCashBalanceORM
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.dispatch.application.use_cases import DispatchService
+from zippo.modules.admin.infrastructure import load_active_config_payload
 from zippo.modules.dispatch.domain.models import AssignmentStatus
 from zippo.modules.dispatch.infrastructure.models import DeliveryAssignmentORM
 from zippo.modules.dispatch.infrastructure.repositories import (
@@ -50,11 +51,12 @@ from zippo.shared.infrastructure.uploads import (
 router = APIRouter(prefix="/v1", tags=["dispatch"])
 
 
-def get_dispatch_service(
+async def get_dispatch_service(
     request: Request,
     session: AsyncSession = Depends(get_db_session),
 ) -> DispatchService:
     settings = request.app.state.settings
+    _, config = await load_active_config_payload(session)
     return DispatchService(
         riders=SqlAlchemyRiderRepository(session),
         rider_docs=SqlAlchemyRiderDocumentRepository(session),
@@ -67,7 +69,9 @@ def get_dispatch_service(
         clock=SystemClock(),
         ids=Uuid7Generator(),
         events=get_event_bus(request),
-        offer_timeout_seconds=settings.rider_offer_timeout_seconds,
+        offer_timeout_seconds=int(
+            config.get("offer_timeout_seconds", settings.rider_offer_timeout_seconds)
+        ),
         late_slack_threshold_seconds=settings.late_risk_slack_threshold_seconds,
     )
 
