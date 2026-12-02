@@ -1,6 +1,7 @@
 """End-to-end API journey tests (PRD Section 5 J1-J5) against the full modular monolith."""
 
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -41,8 +42,20 @@ async def test_full_e2e_gifting_cod_fulfillment_and_ops_journey() -> None:
     admin_h = {"Authorization": f"Bearer {jwt_svc.create_access_token(admin_user)}"}
 
     now = datetime.now(UTC)
-    window_start = (now + timedelta(hours=3)).isoformat()
-    window_end = (now + timedelta(hours=4)).isoformat()
+    candidate_start = now + timedelta(hours=3)
+    manila_start = candidate_start.astimezone(ZoneInfo("Asia/Manila"))
+    if not (7 <= manila_start.hour < 20):
+        next_day = manila_start.date() + timedelta(days=1 if manila_start.hour >= 20 else 0)
+        candidate_start = datetime(
+            next_day.year,
+            next_day.month,
+            next_day.day,
+            10,
+            0,
+            tzinfo=ZoneInfo("Asia/Manila"),
+        ).astimezone(UTC)
+    window_start = candidate_start.isoformat()
+    window_end = (candidate_start + timedelta(hours=1)).isoformat()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         # J1: Gift request -> top 3 budget-safe recommendations

@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor
 from zippo.shared.domain.exceptions import BudgetViolationError
@@ -91,6 +92,12 @@ class GiftIntelligenceFilter:
         used_fallback = weights is None
         active_weights = weights or M1Weights(version="fallback-rules")
 
+        local_window_start = (
+            query.window_start.astimezone(ZoneInfo("Asia/Manila"))
+            if query.window_start.tzinfo is not None
+            else query.window_start
+        )
+
         hard_survivors: list[tuple[Product, Vendor]] = []
         for product in products:
             # Never relax budget or operational hard constraints
@@ -99,7 +106,7 @@ class GiftIntelligenceFilter:
             if product.price > query.budget_max:
                 continue
             vendor = vendors_by_id.get(product.vendor_id)
-            if vendor is None or not vendor.is_open_for_window(query.window_start):
+            if vendor is None or not vendor.is_open_for_window(local_window_start):
                 continue
             ready_and_delivered_at = query.now + timedelta(
                 minutes=product.lead_time_minutes + query.estimated_delivery_minutes
