@@ -8,6 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.catalog.application.use_cases import CatalogService
@@ -711,3 +712,96 @@ async def remove_vendor_staff(
     removed = await SqlAlchemyVendorMemberRepository(session).remove(vendor.id, user_id)
     if not removed:
         raise NotFoundError("Staff member not found for this shop")
+
+
+@router.get("/vendor/analytics")
+async def get_vendor_analytics(
+    principal: AuthPrincipal = Depends(require_roles(UserRole.VENDOR_OWNER, UserRole.VENDOR_STAFF)),
+    session: AsyncSession = Depends(get_db_session),
+    service: CatalogService = Depends(get_catalog_service),
+) -> dict[str, object]:
+    from zippo.modules.intelligence.infrastructure.repositories import RecommendationItemORM
+    from zippo.modules.orders.domain.state_machine import OrderStatus
+    from zippo.modules.orders.infrastructure.models import OrderORM
+
+    vendor = await service._require_vendor_by_owner(principal.user_id)
+    products = await service._products.list_by_vendor(vendor.id)
+    rec_items = (
+        (
+            await session.execute(
+                select(RecommendationItemORM).where(RecommendationItemORM.vendor_id == vendor.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    orders = (
+        (await session.execute(select(OrderORM).where(OrderORM.vendor_id == vendor.id)))
+        .scalars()
+        .all()
+    )
+
+    rec_by_prod: dict[UUID, int] = {}
+    clicks_by_prod: dict[UUID, int] = {}
+    for item in rec_items:
+        rec_by_prod[item.product_id] = rec_by_prod.get(item.product_id, 0) + 1
+        if item.clicked:
+            clicks_by_prod[item.product_id] = clicks_by_prod.get(item.product_id, 0) + 1
+
+    orders_by_prod: dict[UUID, int] = {}
+    revenue_by_prod: dict[UUID, int] = {}
+    completed_orders = 0
+    cancelled_orders = 0
+    total_gmv_c = 0
+    for o in orders:
+        if o.status == OrderStatus.CANCELLED.value:
+            cancelled_orders += 1
+            continue
+        orders_by_prod[o.product_id] = orders_by_prod.get(o.product_id, 0) + 1
+        revenue_by_prod[o.product_id] = revenue_by_prod.get(o.product_id, 0) + o.subtotal_centavos
+        total_gmv_c += o.subtotal_centavos
+        if o.status in {
+            OrderStatus.DELIVERED.value,
+            OrderStatus.CASH_COLLECTED.value,
+            OrderStatus.CASH_REMITTED.value,
+        }:
+            completed_orders += 1
+
+    total_impressions = sum(p.impression_count for p in products)
+    rec_appearances = len(rec_items)
+    rec_clicks = sum(1 for item in rec_items if item.clicked)
+    active_orders_count = sum(1 for o in orders if o.status != OrderStatus.CANCELLED.value)
+    ctr = round(rec_clicks / rec_appearances, 4) if rec_appearances else 0.0
+    conv_denom = rec_appearances or total_impressions
+    conversion_rate = round(active_orders_count / conv_denom, 4) if conv_denom else 0.0
+
+    return {
+        "total_impressions": total_impressions,
+        "recommendation_appearances": rec_appearances,
+        "recommendation_clicks": rec_clicks,
+        "click_through_rate": ctr,
+        "total_orders": len(orders),
+        "completed_orders": completed_orders,
+        "cancelled_orders": cancelled_orders,
+        "conversion_rate": conversion_rate,
+        "total_gmv_centavos": total_gmv_c,
+        "reliability_score": vendor.reliability_score,
+        "products": [
+            {
+                "id": str(p.id),
+                "name": p.name,
+                "category_name": p.category_name,
+                "impressions": p.impression_count,
+                "rec_appearances": rec_by_prod.get(p.id, 0),
+                "rec_clicks": clicks_by_prod.get(p.id, 0),
+                "orders_count": orders_by_prod.get(p.id, 0),
+                "revenue_centavos": revenue_by_prod.get(p.id, 0),
+                "stock_qty": p.stock_qty,
+            }
+            for p in sorted(
+                products,
+                key=lambda x: (orders_by_prod.get(x.id, 0), x.impression_count),
+                reverse=True,
+            )
+        ],
+    }

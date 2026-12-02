@@ -80,6 +80,7 @@ export const VENDOR_TABS: string[] = [
   "Products",
   "Store",
   "Payouts",
+  "Analytics",
   "Onboarding",
   "Settings",
 ];

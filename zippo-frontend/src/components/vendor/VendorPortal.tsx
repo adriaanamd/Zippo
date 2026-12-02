@@ -22,6 +22,7 @@ import { VendorOrdersTab } from "@/components/vendor/VendorOrdersTab";
 import { VendorProductsTab } from "@/components/vendor/VendorProductsTab";
 import { VendorStoreTab } from "@/components/vendor/VendorStoreTab";
 import { VendorPayoutsTab } from "@/components/vendor/VendorPayoutsTab";
+import { VendorAnalyticsTab } from "@/components/vendor/VendorAnalyticsTab";
 import { VendorOnboardingTab } from "@/components/vendor/VendorOnboardingTab";
 import { VendorSettingsTab } from "@/components/vendor/VendorSettingsTab";
 import { VendorShopSetup } from "@/components/vendor/VendorShopSetup";
@@ -303,6 +304,7 @@ export function VendorPortal() {
         />
       )}
       {tab === "Payouts" && <VendorPayoutsTab summary={payoutSummary} />}
+      {tab === "Analytics" && <VendorAnalyticsTab />}
       {tab === "Onboarding" && (
         <VendorOnboardingTab
           vendor={vendor}
