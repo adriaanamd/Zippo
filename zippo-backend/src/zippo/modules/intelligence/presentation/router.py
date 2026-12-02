@@ -17,6 +17,8 @@ from zippo.modules.admin.infrastructure import (
     SqlAlchemyFeatureFlagRepository,
     load_active_config_payload,
 )
+from zippo.modules.dispatch.application.fees import calculate_delivery_fee_centavos
+from zippo.modules.dispatch.infrastructure.repositories import SqlAlchemyServiceZoneRepository
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_db_session,
@@ -204,6 +206,7 @@ async def quote_delivery(
     payload: DeliveryQuotePayload,
     request: Request,
     service: IntelligencePipelineService = Depends(get_intelligence_service),
+    session: AsyncSession = Depends(get_db_session),
 ) -> DeliveryQuoteResponse:
     prepay = (
         GeoPoint(payload.prepay_lat, payload.prepay_lng)
@@ -218,12 +221,29 @@ async def quote_delivery(
         window_end=payload.window_end,
         prepay_cash_point=prepay,
     )
+    _, config = await load_active_config_payload(session)
+    fee_rules = config.get("delivery_fee_rules", {})
+    if not isinstance(fee_rules, dict):
+        fee_rules = {}
+    zones = await SqlAlchemyServiceZoneRepository(session).list_active()
+    delivery_fee = calculate_delivery_fee_centavos(
+        vendor_point=GeoPoint(payload.vendor_lat, payload.vendor_lng),
+        dropoff_point=GeoPoint(payload.dropoff_lat, payload.dropoff_lng),
+        window_start=payload.window_start,
+        zones=zones,
+        rules=fee_rules,
+        default_base_fee_centavos=6000,
+        timezone_name=request.app.state.settings.timezone,
+        prepay_point=prepay,
+    )
     return DeliveryQuoteResponse(
         feasible=res.feasible,
         recommended_rider_id=res.recommended_rider.rider_id if res.recommended_rider else None,
         estimated_dropoff=res.estimated_dropoff,
         feasible_rider_count=len(res.ranked_riders),
         reason=res.reason,
-        delivery_fee_centavos=6000,
-        service_fee_centavos=request.app.state.settings.default_service_fee_centavos,
+        delivery_fee_centavos=delivery_fee,
+        service_fee_centavos=int(
+            config.get("service_fee_centavos", request.app.state.settings.default_service_fee_centavos)
+        ),
     )

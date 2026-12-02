@@ -26,10 +26,12 @@ from zippo.modules.dispatch.infrastructure.models import (
     RiderLocationORM,
     RiderORM,
 )
+from zippo.modules.dispatch.application.fees import calculate_delivery_fee_centavos
 from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDeliveryAssignmentRepository,
     SqlAlchemyRiderLocationRepository,
     SqlAlchemyRiderRepository,
+    SqlAlchemyServiceZoneRepository,
 )
 from zippo.modules.identity.domain.models import UserRole
 from zippo.modules.identity.infrastructure.models import UserORM
@@ -61,6 +63,7 @@ from zippo.modules.orders.infrastructure.repositories import (
     SqlAlchemyOrderRepository,
 )
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
+from zippo.shared.domain.exceptions import NotFoundError, ValidationError
 from zippo.shared.infrastructure.uploads import (
     PROOF_IMAGE_TYPES,
     resolve_uploaded_file,
@@ -452,18 +455,48 @@ async def _enrich_orders(
 @router.post("/orders", response_model=OrderResponse, status_code=201)
 async def create_cod_order(
     payload: CreateOrderRequest,
+    request: Request,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
     principal: AuthPrincipal = Depends(get_current_principal),
     session: AsyncSession = Depends(get_db_session),
     service: OrderService = Depends(get_order_service),
 ) -> OrderResponse:
+    existing_order = await service._orders.get_by_idempotency_key(idempotency_key)
+    if existing_order is not None:
+        return (await _enrich_orders([existing_order], session, include_buyer_pin=True))[0]
+    _, runtime_config = await load_active_config_payload(session)
+    fee_rules = runtime_config.get("delivery_fee_rules", {})
+    if not isinstance(fee_rules, dict):
+        fee_rules = {}
+    product_row = await session.get(ProductORM, payload.product_id)
+    vendor_row = await session.get(VendorORM, product_row.vendor_id) if product_row else None
+    if vendor_row is None:
+        raise NotFoundError("Vendor not found")
+    zone_rows = await SqlAlchemyServiceZoneRepository(session).list_active()
+    dropoff_point = GeoPoint(payload.recipient_lat, payload.recipient_lng)
+    if zone_rows and not any(zone.contains(dropoff_point) for zone in zone_rows):
+        raise ValidationError("Recipient address is outside active service zones")
+    prepay_point = (
+        GeoPoint(payload.prepay_lat, payload.prepay_lng)
+        if payload.prepay_lat is not None and payload.prepay_lng is not None
+        else None
+    )
+    delivery_fee_centavos = calculate_delivery_fee_centavos(
+        vendor_point=GeoPoint(vendor_row.lat, vendor_row.lng),
+        dropoff_point=dropoff_point,
+        window_start=payload.window_start,
+        zones=zone_rows,
+        rules=fee_rules,
+        timezone_name=request.app.state.settings.timezone,
+        prepay_point=prepay_point,
+    )
     order = await service.place_cod_order(
         buyer_id=principal.user_id,
         idempotency_key=idempotency_key,
         product_id=payload.product_id,
         quantity=payload.quantity,
         payer_mode=payload.payer_mode,
-        delivery_fee_centavos=payload.delivery_fee_centavos,
+        delivery_fee_centavos=delivery_fee_centavos,
         window_start=payload.window_start,
         window_end=payload.window_end,
         recipient_name=payload.recipient_name,
