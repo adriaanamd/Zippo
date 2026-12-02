@@ -30,11 +30,7 @@ const CSV_TEMPLATE =
   "name,category,price_php,lead_time_minutes,stock_qty,tier,is_food,allergen_info,occasion_tags,recipient_tags,style_tags,description\n" +
   'Ube Bento Cake,Cakes,450,90,8,standard,true,"Contains wheat, dairy, eggs",Birthday|Anniversary,Close friend|Partner,sweet|artisan,Mini ube chiffon bento cake\n';
 
-export function VendorProductsTab({
-  products,
-  locale = "en",
-  onRefresh,
-}: VendorProductsTabProps) {
+export function VendorProductsTab({ products, locale = "en", onRefresh }: VendorProductsTabProps) {
   const { showNotice } = useNotice();
   const t = VENDOR_COPY[locale].products;
   const [filter, setFilter] = useState<"active" | "out" | "archived">("active");

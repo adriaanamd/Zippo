@@ -67,7 +67,11 @@ export function VendorTrackingMap({
         pulse: true,
       });
 
-      if (order.status === "picked_up" && order.recipient_lat != null && order.recipient_lng != null) {
+      if (
+        order.status === "picked_up" &&
+        order.recipient_lat != null &&
+        order.recipient_lng != null
+      ) {
         routes.push({
           points: [
             [order.rider_lat!, order.rider_lng!],

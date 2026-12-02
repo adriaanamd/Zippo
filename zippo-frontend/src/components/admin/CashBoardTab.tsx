@@ -69,7 +69,8 @@ type AdminCashPayload = {
 
 const LEDGER_COLS = "grid-cols-[110px_1fr_1.2fr_1fr_1fr_1fr] gap-2.5 max-mobile:min-w-[650px]";
 const REMIT_COLS = "grid-cols-[1fr_1fr_1fr_1fr_1fr_80px] gap-2.5 max-mobile:min-w-[650px]";
-const PAYOUT_COLS = "grid-cols-[1.1fr_1fr_0.8fr_0.8fr_0.8fr_1.2fr] gap-2.5 max-mobile:min-w-[700px]";
+const PAYOUT_COLS =
+  "grid-cols-[1.1fr_1fr_0.8fr_0.8fr_0.8fr_1.2fr] gap-2.5 max-mobile:min-w-[700px]";
 
 export function CashBoardTab() {
   const { showNotice } = useNotice();
@@ -240,7 +241,9 @@ export function CashBoardTab() {
               <div className="flex flex-col text-[9px]">
                 <strong>{p.shop_name}</strong>
                 <small className="text-[7px] text-muted">
-                  {p.payout_method ? `${p.payout_method}: ${p.payout_account_number}` : "No account set"}
+                  {p.payout_method
+                    ? `${p.payout_method}: ${p.payout_account_number}`
+                    : "No account set"}
                 </small>
               </div>
               <span className="text-[9px]">{p.period_label}</span>

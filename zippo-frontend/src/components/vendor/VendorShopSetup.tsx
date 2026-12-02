@@ -149,11 +149,7 @@ export function VendorShopSetup({ onCreated }: { onCreated: () => Promise<void> 
             </div>
           </div>
         </div>
-        <button
-          className={buttonClass({ className: "mt-6" })}
-          disabled={submitting}
-          type="submit"
-        >
+        <button className={buttonClass({ className: "mt-6" })} disabled={submitting} type="submit">
           {submitting ? "Registering shop…" : "Create shop profile"}
         </button>
       </form>

@@ -35,9 +35,7 @@ function matchesFilter(status: string, filter: string): boolean {
   if (filter === "Preparing") return status === "accepted" || status === "preparing";
   if (filter === "Ready") return status === "ready";
   if (filter === "Completed") {
-    return (
-      status === "delivered" || status === "cash_collected" || status === "cash_remitted"
-    );
+    return status === "delivered" || status === "cash_collected" || status === "cash_remitted";
   }
   return true;
 }
@@ -201,10 +199,7 @@ export function VendorOrdersTab({
                   <StatusPill urgent={row.status === "awaiting_vendor"}>
                     {row.status.replaceAll("_", " ")}
                   </StatusPill>
-                  <button
-                    className={rowActionClass}
-                    onClick={() => setSelectedOrder(row)}
-                  >
+                  <button className={rowActionClass} onClick={() => setSelectedOrder(row)}>
                     {next
                       ? next.status === "accepted"
                         ? t.accept
@@ -254,7 +249,9 @@ export function VendorOrdersTab({
             )}
             {(selectedOrder.status === "accepted" || selectedOrder.status === "preparing") && (
               <div className="mt-4 rounded-[8px] border border-line bg-warm p-3">
-                <span className={eyebrowClass()}>Report prep delay (re-evaluates delivery SLA)</span>
+                <span className={eyebrowClass()}>
+                  Report prep delay (re-evaluates delivery SLA)
+                </span>
                 <div className="mt-1.5 grid grid-cols-[110px_1fr_auto] items-end gap-2 max-mobile:grid-cols-1">
                   <label className={fieldLabelClass}>
                     Extra mins

@@ -59,11 +59,7 @@ function formatCountdown(deadlineIso: string | null | undefined, nowMs: number):
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-export function VendorOrderInbox({
-  orders,
-  locale = "en",
-  onTransition,
-}: VendorOrderInboxProps) {
+export function VendorOrderInbox({ orders, locale = "en", onTransition }: VendorOrderInboxProps) {
   const { showNotice } = useNotice();
   const t = VENDOR_COPY[locale].inbox;
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -185,9 +181,7 @@ export function VendorOrderInbox({
                 <button
                   className={buttonClass({ size: "compact" })}
                   disabled={busyId === featured.id || !rejectReason.trim()}
-                  onClick={() =>
-                    void runAction(featured.id, "cancelled", rejectReason.trim())
-                  }
+                  onClick={() => void runAction(featured.id, "cancelled", rejectReason.trim())}
                 >
                   {t.confirmReject}
                 </button>

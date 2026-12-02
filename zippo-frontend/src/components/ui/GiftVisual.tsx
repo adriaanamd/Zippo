@@ -40,17 +40,21 @@ export function GiftVisual({ tone, imageUrl, rank, variant = "card" }: GiftVisua
       {resolvedSrc ? (
         <img className="absolute inset-0 h-full w-full object-cover" src={resolvedSrc} alt="" />
       ) : null}
-      {resolvedSrc ? <div className="absolute inset-0 bg-gradient-to-t from-black/15 to-transparent" /> : null}
+      {resolvedSrc ? (
+        <div className="absolute inset-0 bg-gradient-to-t from-black/15 to-transparent" />
+      ) : null}
       {rank && (
         <span className="absolute left-3.5 top-3.5 rounded-full bg-white px-2.5 py-[7px] text-[10px] font-extrabold text-burgundy">
           Pick {rank}
         </span>
       )}
-      {!resolvedSrc && <div
-        className={`relative h-[85px] w-[118px] rounded-[6px_6px_12px_12px] bg-burgundy shadow-[0_18px_28px_rgba(80,20,25,0.18)] before:absolute before:left-[53px] before:h-full before:w-3 before:bg-[#f6dfc8] before:content-[''] after:absolute after:-left-1.5 after:-top-[9px] after:h-3 after:w-[130px] after:rounded-[4px] after:bg-[#a9212e] after:content-[''] ${VARIANT_SHAPE_SCALE[variant]}`.trim()}
-      >
-        <span className="before:absolute before:-top-[39px] before:left-[25px] before:h-6 before:w-[38px] before:rotate-[20deg] before:rounded-[50%_50%_0_50%] before:border-8 before:border-[#f6dfc8] before:content-[''] after:absolute after:-top-[39px] after:left-[61px] after:h-6 after:w-[38px] after:-scale-x-100 after:rotate-[20deg] after:rounded-[50%_50%_0_50%] after:border-8 after:border-[#f6dfc8] after:content-['']" />
-      </div>}
+      {!resolvedSrc && (
+        <div
+          className={`relative h-[85px] w-[118px] rounded-[6px_6px_12px_12px] bg-burgundy shadow-[0_18px_28px_rgba(80,20,25,0.18)] before:absolute before:left-[53px] before:h-full before:w-3 before:bg-[#f6dfc8] before:content-[''] after:absolute after:-left-1.5 after:-top-[9px] after:h-3 after:w-[130px] after:rounded-[4px] after:bg-[#a9212e] after:content-[''] ${VARIANT_SHAPE_SCALE[variant]}`.trim()}
+        >
+          <span className="before:absolute before:-top-[39px] before:left-[25px] before:h-6 before:w-[38px] before:rotate-[20deg] before:rounded-[50%_50%_0_50%] before:border-8 before:border-[#f6dfc8] before:content-[''] after:absolute after:-top-[39px] after:left-[61px] after:h-6 after:w-[38px] after:-scale-x-100 after:rotate-[20deg] after:rounded-[50%_50%_0_50%] after:border-8 after:border-[#f6dfc8] after:content-['']" />
+        </div>
+      )}
     </div>
   );
 }

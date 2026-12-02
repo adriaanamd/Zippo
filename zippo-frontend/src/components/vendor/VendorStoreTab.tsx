@@ -178,7 +178,11 @@ export function VendorStoreTab({
           </label>
           <label className={fieldLabelClass}>
             Reliability score
-            <input className={fieldInputClass} value={vendor.reliability_score.toFixed(2)} readOnly />
+            <input
+              className={fieldInputClass}
+              value={vendor.reliability_score.toFixed(2)}
+              readOnly
+            />
           </label>
           <div className="col-span-full mt-3 rounded-[10px] border border-line bg-warm p-3.5 max-mobile:col-auto">
             <span className={eyebrowClass()}>COD settlement destination (bank / e-wallet)</span>
