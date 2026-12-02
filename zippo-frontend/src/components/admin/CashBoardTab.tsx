@@ -68,7 +68,7 @@ type AdminCashPayload = {
 };
 
 const LEDGER_COLS = "grid-cols-[110px_1fr_1.2fr_1fr_1fr_1fr] gap-2.5 max-mobile:min-w-[650px]";
-const REMIT_COLS = "grid-cols-[1fr_1fr_1fr_1fr_1fr_80px] gap-2.5 max-mobile:min-w-[650px]";
+const REMIT_COLS = "grid-cols-[1fr_1fr_1fr_1fr_1fr_1.3fr] gap-2.5 max-mobile:min-w-[760px]";
 const PAYOUT_COLS =
   "grid-cols-[1.1fr_1fr_0.8fr_0.8fr_0.8fr_1.2fr] gap-2.5 max-mobile:min-w-[700px]";
 
@@ -77,6 +77,7 @@ export function CashBoardTab() {
   const [cash, setCash] = useState<AdminCashPayload | null>(null);
   const [payoutsData, setPayoutsData] = useState<AdminPayoutPayload | null>(null);
   const [transferRefs, setTransferRefs] = useState<Record<string, string>>({});
+  const [varianceNotes, setVarianceNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
 
   const loadCash = useCallback(async () => {
@@ -97,10 +98,22 @@ export function CashBoardTab() {
     void loadCash();
   }, [loadCash]);
 
-  const handleReconcile = async (id: string) => {
+  const handleReconcile = async (remittance: AdminCashPayload["remittances"][number]) => {
+    const hasVariance = remittance.variance_centavos !== 0;
+    const reason = (varianceNotes[remittance.id] ?? "").trim();
+    if (hasVariance && !reason) {
+      showNotice("Add a note describing how the remittance variance was resolved.");
+      return;
+    }
     try {
-      await apiFetch(`/v1/admin/remittances/${id}/reconcile`, { method: "POST" });
-      showNotice("Remittance reconciled.");
+      await apiFetch(`/v1/admin/remittances/${remittance.id}/reconcile`, {
+        method: "POST",
+        body: JSON.stringify({
+          resolution_status: hasVariance ? "variance_resolved" : "reconciled",
+          reason,
+        }),
+      });
+      showNotice(hasVariance ? "Remittance variance resolution recorded." : "Remittance reconciled.");
       await loadCash();
     } catch (err) {
       showNotice(err instanceof ApiClientError ? err.message : "Failed to reconcile remittance.");
@@ -197,13 +210,31 @@ export function CashBoardTab() {
               <span>{peso(Math.round(rem.expected_centavos / 100))}</span>
               <span>{peso(Math.round(rem.remitted_centavos / 100))}</span>
               <span>{peso(Math.round(rem.variance_centavos / 100))}</span>
-              <StatusPill urgent={rem.status !== "reconciled"}>{rem.status}</StatusPill>
-              {rem.status !== "reconciled" ? (
-                <button className={rowActionClass} onClick={() => void handleReconcile(rem.id)}>
-                  Reconcile
-                </button>
+              <StatusPill
+                urgent={rem.status === "variance_pending" || rem.status === "pending"}
+              >
+                {rem.status.replaceAll("_", " ")}
+              </StatusPill>
+              {["balanced", "variance_pending", "pending"].includes(rem.status) ? (
+                <div className="flex items-center gap-1.5">
+                  {rem.variance_centavos !== 0 && (
+                    <input
+                      className={`${fieldInputClass} h-7 py-0 text-[8px]`}
+                      placeholder="Resolution note"
+                      value={varianceNotes[rem.id] ?? ""}
+                      onChange={(e) =>
+                        setVarianceNotes((prev) => ({ ...prev, [rem.id]: e.target.value }))
+                      }
+                    />
+                  )}
+                  <button className={rowActionClass} onClick={() => void handleReconcile(rem)}>
+                    {rem.variance_centavos !== 0 ? "Resolve" : "Reconcile"}
+                  </button>
+                </div>
               ) : (
-                <span className="text-[8px] text-muted">Done</span>
+                <span className="text-[8px] text-muted">
+                  {rem.status === "variance_resolved" ? "Variance resolved" : "Done"}
+                </span>
               )}
             </div>
           ))
