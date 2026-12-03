@@ -1,5 +1,5 @@
-const CACHE_NAME = "zippo-pwa-v1";
-const SHELL_ASSETS = ["/favicon.png", "/rider/dashboard"];
+const CACHE_NAME = "zippo-pwa-v2";
+const SHELL_ASSETS = ["/favicon.png", "/apple-touch-icon.png", "/rider/dashboard"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

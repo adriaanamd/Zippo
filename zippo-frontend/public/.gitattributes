@@ -1,4 +1,5 @@
 # Package public static PNGs directly from source without Git LFS hydration (e.g. Vercel).
+apple-touch-icon.png -filter -diff -merge -text
 favicon.png -filter -diff -merge -text
 gift-editorial.png -filter -diff -merge -text
 zippo-startup.png -filter -diff -merge -text
