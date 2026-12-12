@@ -1,0 +1,64 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Private, low-traffic ZIPPO upload bucket in the selected AWS region.
+
+Parameters:
+  BucketName:
+    Type: String
+    Description: Globally unique lower-case S3 bucket name.
+    MinLength: 3
+    MaxLength: 63
+    AllowedPattern: "^[a-z0-9][a-z0-9-]*[a-z0-9]$"
+  EnableS3Bucket:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set false to remove the bucket after its objects have been deleted.
+  UploadExpiryDays:
+    Type: Number
+    Default: 180
+    MinValue: 0
+    MaxValue: 3650
+    Description: Expire demo uploads after this many days; use 0 to retain them.
+
+Conditions:
+  CreateS3Bucket: !Equals [!Ref EnableS3Bucket, "true"]
+  ExpireUploads: !And
+    - !Condition CreateS3Bucket
+    - !Not [!Equals [!Ref UploadExpiryDays, 0]]
+
+Resources:
+  UploadsBucket:
+    Type: AWS::S3::Bucket
+    Condition: CreateS3Bucket
+    Properties:
+      BucketName: !Ref BucketName
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration: !If
+        - ExpireUploads
+        - Rules:
+            - Id: ExpirePortfolioUploads
+              Status: Enabled
+              Filter:
+                Prefix: zippo/
+              ExpirationInDays: !Ref UploadExpiryDays
+        - !Ref AWS::NoValue
+
+Outputs:
+  UploadsBucketName:
+    Condition: CreateS3Bucket
+    Description: Value for ZIPPO_S3_BUCKET in the backend environment.
+    Value: !Ref UploadsBucket
+  UploadsBucketArn:
+    Condition: CreateS3Bucket
+    Value: !GetAtt UploadsBucket.Arn

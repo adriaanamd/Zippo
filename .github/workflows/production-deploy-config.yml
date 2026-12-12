@@ -35,3 +35,4 @@ jobs:
         run: |
           bash -n zippo-backend/deploy/deploy-production.sh
           bash -n zippo-backend/deploy/check-production.sh
+          bash -n zippo-backend/deploy/migrate-s3-uploads-to-local.sh

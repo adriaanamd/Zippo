@@ -42,6 +42,11 @@ services:
       ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
       ZIPPO_UPLOADS_DIR: /app/uploads
       ZIPPO_CORS_ORIGINS: "[]"
+      ZIPPO_S3_ENABLED: ${ZIPPO_S3_ENABLED:-true}
+      ZIPPO_S3_BUCKET: ${ZIPPO_S3_BUCKET:-}
+      ZIPPO_S3_REGION: ${ZIPPO_S3_REGION:-ap-southeast-1}
+      ZIPPO_S3_ACCESS_KEY_ID: ${ZIPPO_S3_ACCESS_KEY_ID:-}
+      ZIPPO_S3_SECRET_ACCESS_KEY: ${ZIPPO_S3_SECRET_ACCESS_KEY:-}
     expose:
       - "8000"
     volumes:
@@ -67,11 +72,17 @@ services:
     restart: unless-stopped
 
   worker:
+    profiles: [worker]
     build:
       context: ..
       dockerfile: Dockerfile
     environment:
       ZIPPO_APP_ENV: production
+      ZIPPO_API_KEY: ${ZIPPO_API_KEY:?Set ZIPPO_API_KEY in .env.production}
+      ZIPPO_REQUIRE_API_KEY: "true"
+      ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
+      ZIPPO_COOKIE_SECURE: "true"
+      ZIPPO_DEBUG: "false"
       ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
     depends_on:
       api:
