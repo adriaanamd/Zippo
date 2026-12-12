@@ -59,17 +59,17 @@ The single-VM design is inexpensive and easy to understand, but it has no high a
 
 ### 3. Prepare the backend for deployment
 
-The current Compose file is configured for local development. Create a deployment override that:
+The current `docker-compose.yml` is for local development. Keep it unchanged and use the dedicated production stack at [zippo-backend/deploy/compose.production.yml](../../zippo-backend/deploy/compose.production.yml) with the [environment template](../../zippo-backend/deploy/production.env.example). The production stack:
 
-- Sets `ZIPPO_APP_ENV=production` and `ZIPPO_COOKIE_SECURE=true`.
-- Uses fresh, strong values for `ZIPPO_JWT_SECRET_KEY` and `ZIPPO_API_KEY`.
-- Removes development passwords and keys.
-- Keeps PostgreSQL and FastAPI ports private to the Docker network.
-- Exposes only Caddy on ports `80` and `443`; Caddy provides HTTPS using a certificate for the API subdomain.
-- Persists the PostgreSQL data volume and, if needed for the showcase, a small local uploads volume.
-- Runs one API process and one worker process.
+- Sets `ZIPPO_APP_ENV=production`, `ZIPPO_COOKIE_SECURE=true`, disables debug mode, and requires API-key authentication.
+- Requires fresh API and JWT secrets and rejects short or placeholder values at startup. Generate them with `openssl rand -hex 32`.
+- Keeps PostgreSQL and FastAPI ports private to the Docker network; only Caddy publishes ports `80` and `443`.
+- Uses Caddy to acquire HTTPS certificates for the API subdomain, health-check FastAPI, and flush streaming responses promptly.
+- Persists PostgreSQL data, uploads, and Caddy certificates in named volumes.
+- Runs database migrations before the API becomes healthy, then starts one API process and one worker process.
+- Rotates container logs to bound disk usage.
 
-Use a seed script and demo accounts. For a showcase, prefer sample images and mocked or sandbox integrations over real uploads, SMS, email, or mapping services.
+Use `python -m zippo.seed` for synthetic demo data and demo accounts. For a showcase, prefer sample images and mocked or sandbox integrations over real uploads, SMS, email, or mapping services. The production steps and scripts are in the [backend deployment guide](../../zippo-backend/README.md#portfolio-demo-deployment).
 
 ### 4. Connect Vercel to the API
 
@@ -78,7 +78,7 @@ Set these Vercel production environment variables:
 - `ZIPPO_BACKEND_URL=https://api.<your-domain>`
 - `ZIPPO_API_KEY=<the same strong key configured on the backend>`
 
-The frontend already proxies requests through `/api/zippo`, which injects the API key server-side. Keep that proxy so the key is not exposed to browser code. Set the Vercel Function region to Singapore (`sin1`) because Vercel Functions otherwise default to a US region. [Vercel function regions](https://vercel.com/docs/functions/configuring-functions/region)
+The frontend already proxies requests through `/api/zippo`, which injects the API key server-side. Keep that proxy so the key is not exposed to browser code. The committed `zippo-frontend/vercel.json` sets the Vercel Function region to Singapore (`sin1`); confirm this setting after connecting the project. [Vercel function regions](https://vercel.com/docs/functions/configuring-functions/region)
 
 ### 5. Verify the portfolio demo
 
@@ -89,9 +89,11 @@ Before sharing the link, verify:
 - Core demo flows work with seeded data.
 - The worker processes its Postgres-backed jobs.
 - PostGIS and pgvector extensions are available after migrations.
-- The tracking SSE stream works through the Vercel proxy and behaves acceptably when the Vercel Function reaches its duration limit.
+- The tracking and rider event routes currently emit one SSE snapshot and close. If either becomes a long-lived stream, revisit the Vercel Function duration and streaming limits before deployment. [Vercel Function limits](https://vercel.com/docs/functions/limitations)
 - Ports `5432` and `8000` are not reachable from the public internet.
 - No real personal data or live payment/SMS credentials are present.
+
+The [HTTPS check script](../../zippo-backend/deploy/check-production.sh) checks the public `/health` endpoint after startup.
 
 ## Keep-online and shutdown policy
 
@@ -103,3 +105,9 @@ Before sharing the link, verify:
 ## Cost target
 
 **Target recurring AWS cost: about $12/month while the backend is online.** Keep the deployment to one Lightsail VM, use Vercel Hobby for the personal portfolio frontend, and avoid additional AWS services unless a specific portfolio demo needs them.
+
+## Repository readiness and remaining manual work
+
+The repository now contains the production Compose stack, Caddy configuration, secret template, production startup safeguards, repeatable rollout and HTTPS check scripts, Vercel region setting, and operator instructions. A GitHub Actions workflow validates the production Compose configuration when deployment files change.
+
+AWS and Vercel resources have not been created. Before launch, confirm the credit and budget settings, create the Lightsail instance and static IP, restrict its firewall, configure DNS, install Docker, create a private `.env.production` with new secrets, configure the Vercel project and server-side variables, seed only synthetic demo data, and follow the verification checklist above.
