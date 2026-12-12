@@ -26,5 +26,5 @@ jobs:
           pip install -e ".[dev]"
       - name: Lint with ruff
         run: ruff check src tests alembic
-      - name: Run unit, API, invariant, and E2E test suites
+      - name: Run unit, API, AWS infrastructure, invariant, and E2E test suites
         run: pytest -q
