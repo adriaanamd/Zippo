@@ -13,6 +13,7 @@ services:
       - "5432"
     volumes:
       - zippo_pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
 
   api:
     build:
@@ -30,6 +31,8 @@ services:
       ZIPPO_CORS_ORIGINS: "[]"
     expose:
       - "8000"
+    volumes:
+      - zippo_uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -37,6 +40,7 @@ services:
       - sh
       - -c
       - alembic upgrade head && exec uvicorn zippo.main:app --host 0.0.0.0 --port 8000
+    restart: unless-stopped
 
   worker:
     build:
@@ -49,6 +53,7 @@ services:
       postgres:
         condition: service_healthy
     command: ["python", "-m", "zippo.worker_main"]
+    restart: unless-stopped
 
   caddy:
     image: caddy:2-alpine
@@ -65,8 +70,10 @@ services:
     depends_on:
       api:
         condition: service_started
+    restart: unless-stopped
 
 volumes:
   zippo_pgdata:
+  zippo_uploads:
   caddy_data:
   caddy_config:
