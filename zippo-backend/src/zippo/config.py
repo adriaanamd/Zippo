@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -54,6 +54,29 @@ class Settings(BaseSettings):
 
     # CORS
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """Reject demo credentials and unsafe cookie/auth settings in production."""
+        if self.app_env != "production":
+            return self
+
+        for setting_name, secret in (
+            ("ZIPPO_API_KEY", self.api_key),
+            ("ZIPPO_JWT_SECRET_KEY", self.jwt_secret_key),
+        ):
+            if len(secret) < 32 or "replace" in secret.lower():
+                raise ValueError(
+                    f"{setting_name} must be a fresh secret with at least 32 characters"
+                )
+
+        if not self.cookie_secure:
+            raise ValueError("ZIPPO_COOKIE_SECURE must be true in production")
+        if not self.require_api_key:
+            raise ValueError("ZIPPO_REQUIRE_API_KEY must be true in production")
+        if self.debug:
+            raise ValueError("ZIPPO_DEBUG must be false in production")
+        return self
 
 
 @lru_cache
