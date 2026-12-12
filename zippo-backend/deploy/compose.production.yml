@@ -1,0 +1,54 @@
+name: zippo-demo
+
+services:
+  postgres:
+    build:
+      context: ..
+      dockerfile: postgres/Dockerfile
+    environment:
+      POSTGRES_DB: zippo
+      POSTGRES_USER: zippo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}
+    expose:
+      - "5432"
+    volumes:
+      - zippo_pgdata:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      ZIPPO_APP_ENV: production
+      ZIPPO_API_KEY: ${ZIPPO_API_KEY:?Set ZIPPO_API_KEY in .env.production}
+      ZIPPO_REQUIRE_API_KEY: "true"
+      ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
+      ZIPPO_COOKIE_SECURE: "true"
+      ZIPPO_DEBUG: "false"
+      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_UPLOADS_DIR: /app/uploads
+      ZIPPO_CORS_ORIGINS: "[]"
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - alembic upgrade head && exec uvicorn zippo.main:app --host 0.0.0.0 --port 8000
+
+  worker:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      ZIPPO_APP_ENV: production
+      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "zippo.worker_main"]
+
+volumes:
+  zippo_pgdata:
