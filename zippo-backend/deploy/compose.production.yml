@@ -50,5 +50,23 @@ services:
         condition: service_healthy
     command: ["python", "-m", "zippo.worker_main"]
 
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      ZIPPO_API_DOMAIN: ${ZIPPO_API_DOMAIN:?Set ZIPPO_API_DOMAIN in .env.production}
+      ZIPPO_ACME_EMAIL: ${ZIPPO_ACME_EMAIL:?Set ZIPPO_ACME_EMAIL in .env.production}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_started
+
 volumes:
   zippo_pgdata:
+  caddy_data:
+  caddy_config:

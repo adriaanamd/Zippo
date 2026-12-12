@@ -1,0 +1,14 @@
+{
+	email {$ZIPPO_ACME_EMAIL}
+}
+
+{$ZIPPO_API_DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy api:8000 {
+		health_uri /health
+		health_interval 15s
+		health_timeout 3s
+		flush_interval -1
+	}
+}
