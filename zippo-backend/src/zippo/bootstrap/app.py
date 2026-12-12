@@ -34,8 +34,9 @@ def create_app(
     app = FastAPI(
         title=cfg.app_name,
         version="1.0.0",
-        docs_url="/docs",
-        openapi_url="/openapi.json",
+        docs_url="/docs" if cfg.app_env != "production" else None,
+        redoc_url="/redoc" if cfg.app_env != "production" else None,
+        openapi_url="/openapi.json" if cfg.app_env != "production" else None,
         lifespan=lifespan,
     )
     app.state.settings = cfg
