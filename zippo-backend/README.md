@@ -87,4 +87,10 @@ docker compose --env-file .env.production -f deploy/compose.production.yml \
   logs --tail=100 -f api worker postgres caddy
 ```
 
-PostgreSQL, uploads, and Caddy certificates use named volumes. `docker compose down` keeps those volumes; `docker compose down -v` deletes them. When the demo is no longer needed, delete the Lightsail instance and any leftover static IPs, snapshots, or disks in the AWS console as described in the deployment plan.
+PostgreSQL, uploads, and Caddy certificates use named volumes. To stop the production stack while keeping those volumes, run:
+
+```bash
+docker compose --env-file .env.production -f deploy/compose.production.yml down
+```
+
+Adding `-v` to that command deletes the database, uploads, and certificate volumes. When the demo is no longer needed, delete the Lightsail instance and any leftover static IPs, snapshots, or disks in the AWS console as described in the deployment plan.
