@@ -21,7 +21,9 @@ def upgrade() -> None:
     op.execute(
         "ALTER TABLE gift_requests ADD COLUMN IF NOT EXISTS form_started_at TIMESTAMPTZ"
     )
-    op.execute("UPDATE gift_requests SET form_started_at = created_at WHERE form_started_at IS NULL")
+    op.execute(
+        "UPDATE gift_requests SET form_started_at = created_at WHERE form_started_at IS NULL"
+    )
     op.execute(
         "ALTER TABLE orders ADD COLUMN IF NOT EXISTS gift_request_id UUID "
         "REFERENCES gift_requests(id)"

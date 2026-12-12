@@ -14,19 +14,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from zippo.modules.admin.infrastructure import load_active_config_payload
-from zippo.modules.cash.presentation.router import get_cash_service
 from zippo.modules.cash.infrastructure.models import CodCollectionORM
+from zippo.modules.cash.presentation.router import get_cash_service
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
+from zippo.modules.dispatch.application.fees import calculate_delivery_fee_centavos
 from zippo.modules.dispatch.infrastructure.models import (
     DeliveryAssignmentORM,
     RiderLocationORM,
     RiderORM,
 )
-from zippo.modules.dispatch.application.fees import calculate_delivery_fee_centavos
 from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDeliveryAssignmentRepository,
     SqlAlchemyRiderLocationRepository,
@@ -36,7 +36,6 @@ from zippo.modules.dispatch.infrastructure.repositories import (
 from zippo.modules.identity.domain.models import UserRole
 from zippo.modules.identity.infrastructure.models import UserORM
 from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo.modules.intelligence.infrastructure.repositories import GiftRequestORM
 from zippo.modules.identity.presentation.dependencies import (
     AuthPrincipal,
     get_current_principal,
@@ -44,6 +43,7 @@ from zippo.modules.identity.presentation.dependencies import (
     get_event_bus,
     require_roles,
 )
+from zippo.modules.intelligence.infrastructure.repositories import GiftRequestORM
 from zippo.modules.notifications.application import NotificationService
 from zippo.modules.notifications.domain import NotificationChannel
 from zippo.modules.notifications.infrastructure import (
@@ -63,8 +63,9 @@ from zippo.modules.orders.infrastructure.repositories import (
     SqlAlchemyDeliveryProofRepository,
     SqlAlchemyOrderRepository,
 )
-from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo.shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
+from zippo.shared.domain.value_objects import GeoPoint
+from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo.shared.infrastructure.uploads import (
     PROOF_IMAGE_TYPES,
     read_uploaded_file,

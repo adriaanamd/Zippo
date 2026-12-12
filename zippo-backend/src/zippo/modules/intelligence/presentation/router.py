@@ -9,13 +9,13 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zippo.modules.catalog.infrastructure.repositories import (
-    SqlAlchemyProductRepository,
-    SqlAlchemyVendorRepository,
-)
 from zippo.modules.admin.infrastructure import (
     SqlAlchemyFeatureFlagRepository,
     load_active_config_payload,
+)
+from zippo.modules.catalog.infrastructure.repositories import (
+    SqlAlchemyProductRepository,
+    SqlAlchemyVendorRepository,
 )
 from zippo.modules.dispatch.application.fees import calculate_delivery_fee_centavos
 from zippo.modules.dispatch.infrastructure.repositories import SqlAlchemyServiceZoneRepository
@@ -29,11 +29,11 @@ from zippo.modules.intelligence.application.pipeline import (
     IntelligencePipelineService,
     ZoneServiceabilityChecker,
 )
+from zippo.modules.intelligence.domain.m1_filter import M1Weights
 from zippo.modules.intelligence.domain.m3_optimizer import (
     CandidateRider,
     RoadFactorTravelTimeAdapter,
 )
-from zippo.modules.intelligence.domain.m1_filter import M1Weights
 from zippo.modules.intelligence.infrastructure.repositories import (
     SqlAlchemyRecommendationRunRepository,
 )
@@ -74,7 +74,13 @@ async def get_intelligence_service(
         zone_checker=zone_checker,
         clock=SystemClock(),
         ids=Uuid7Generator(),
-        epsilon=float(config.get("m2_epsilon_pct", request.app.state.settings.m2_exploration_epsilon * 100)) / 100,
+        epsilon=float(
+            config.get(
+                "m2_epsilon_pct",
+                request.app.state.settings.m2_exploration_epsilon * 100,
+            )
+        )
+        / 100,
     )
 
 
@@ -262,6 +268,9 @@ async def quote_delivery(
         reason=res.reason,
         delivery_fee_centavos=delivery_fee,
         service_fee_centavos=int(
-            config.get("service_fee_centavos", request.app.state.settings.default_service_fee_centavos)
+            config.get(
+                "service_fee_centavos",
+                request.app.state.settings.default_service_fee_centavos,
+            )
         ),
     )

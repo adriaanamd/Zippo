@@ -13,10 +13,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from zippo.modules.admin.infrastructure import load_active_config_payload
 from zippo.modules.cash.infrastructure.models import CodCollectionORM, RiderCashBalanceORM
 from zippo.modules.catalog.infrastructure.models import ProductORM, VendorORM
 from zippo.modules.dispatch.application.use_cases import DispatchService
-from zippo.modules.admin.infrastructure import load_active_config_payload
 from zippo.modules.dispatch.domain.models import AssignmentStatus
 from zippo.modules.dispatch.infrastructure.models import DeliveryAssignmentORM
 from zippo.modules.dispatch.infrastructure.repositories import (
