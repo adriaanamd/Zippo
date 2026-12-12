@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 
 const BACKEND_URL = process.env.ZIPPO_BACKEND_URL ?? "http://127.0.0.1:8000";
-const API_KEY = process.env.ZIPPO_API_KEY ?? "zippo-dev-api-key";
+const API_KEY = process.env.ZIPPO_API_KEY;
 
 const HOP_BY_HOP_HEADERS = new Set([
   "connection",
@@ -20,6 +20,18 @@ async function forward(
   request: NextRequest,
   context: { params: Promise<{ path: string[] }> },
 ): Promise<Response> {
+  if (!API_KEY) {
+    return Response.json(
+      {
+        error: {
+          code: "proxy_not_configured",
+          message: "The ZIPPO API proxy is not configured",
+        },
+      },
+      { status: 503 },
+    );
+  }
+
   const { path } = await context.params;
   const search = request.nextUrl.search;
   const targetUrl = `${BACKEND_URL}/${path.join("/")}${search}`;
