@@ -6,7 +6,7 @@ from datetime import time
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,7 +39,7 @@ from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo.shared.infrastructure.uploads import (
     DOCUMENT_TYPES,
     PROOF_IMAGE_TYPES,
-    resolve_uploaded_file,
+    read_uploaded_file,
     save_uploaded_file,
 )
 
@@ -391,7 +391,7 @@ async def upload_vendor_logo(
 ) -> VendorResponse:
     vendor = await service._require_vendor_by_owner(principal.user_id)
     logo_url = await save_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+        settings=request.app.state.settings,
         bucket="vendor-logos",
         prefix=str(vendor.id),
         file=file,
@@ -403,13 +403,13 @@ async def upload_vendor_logo(
 
 
 @router.get("/uploads/vendor-logos/{filename}")
-async def get_vendor_logo_file(filename: str, request: Request) -> FileResponse:
-    path, media_type = resolve_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+async def get_vendor_logo_file(filename: str, request: Request) -> Response:
+    content, media_type = await read_uploaded_file(
+        settings=request.app.state.settings,
         bucket="vendor-logos",
         filename=filename,
     )
-    return FileResponse(path, media_type=media_type)
+    return Response(content, media_type=media_type)
 
 
 @router.get("/vendor/hours", response_model=list[VendorHoursDTO])
@@ -508,7 +508,7 @@ async def upload_vendor_document(
 ) -> dict[str, str]:
     vendor = await service._require_vendor_by_owner(principal.user_id)
     file_url = await save_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+        settings=request.app.state.settings,
         bucket="vendor-docs",
         prefix=str(vendor.id),
         file=file,
@@ -531,13 +531,13 @@ async def upload_vendor_document(
 async def get_vendor_document_file(
     filename: str,
     request: Request,
-) -> FileResponse:
-    path, media_type = resolve_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+) -> Response:
+    content, media_type = await read_uploaded_file(
+        settings=request.app.state.settings,
         bucket="vendor-docs",
         filename=filename,
     )
-    return FileResponse(path, media_type=media_type)
+    return Response(content, media_type=media_type)
 
 
 @router.get("/vendor/products", response_model=list[ProductResponse])
@@ -612,7 +612,7 @@ async def upload_product_image(
 ) -> dict[str, str]:
     vendor = await service._require_vendor_by_owner(principal.user_id)
     image_url = await save_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+        settings=request.app.state.settings,
         bucket="product-images",
         prefix=str(vendor.id),
         file=file,
@@ -622,13 +622,13 @@ async def upload_product_image(
 
 
 @router.get("/uploads/product-images/{filename}")
-async def get_product_image_file(filename: str, request: Request) -> FileResponse:
-    path, media_type = resolve_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+async def get_product_image_file(filename: str, request: Request) -> Response:
+    content, media_type = await read_uploaded_file(
+        settings=request.app.state.settings,
         bucket="product-images",
         filename=filename,
     )
-    return FileResponse(path, media_type=media_type)
+    return Response(content, media_type=media_type)
 
 
 @router.post("/vendor/products/import", status_code=201)

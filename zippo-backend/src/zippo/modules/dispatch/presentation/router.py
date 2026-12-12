@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,7 +44,7 @@ from zippo.shared.domain.value_objects import uuid7
 from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo.shared.infrastructure.uploads import (
     DOCUMENT_TYPES,
-    resolve_uploaded_file,
+    read_uploaded_file,
     save_uploaded_file,
 )
 
@@ -280,7 +280,7 @@ async def upload_rider_document(
 ) -> dict[str, object]:
     rider = await service._require_rider_by_user(principal.user_id)
     file_url = await save_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+        settings=request.app.state.settings,
         bucket="rider-docs",
         prefix=str(rider.id),
         file=file,
@@ -305,13 +305,13 @@ async def upload_rider_document(
 async def get_rider_document_file(
     filename: str,
     request: Request,
-) -> FileResponse:
-    path, media_type = resolve_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+) -> Response:
+    content, media_type = await read_uploaded_file(
+        settings=request.app.state.settings,
         bucket="rider-docs",
         filename=filename,
     )
-    return FileResponse(path, media_type=media_type)
+    return Response(content, media_type=media_type)
 
 
 @router.get("/rider/dashboard")

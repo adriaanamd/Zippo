@@ -1,6 +1,7 @@
 "use client";
 
 import type { Gift } from "@/types/gift";
+import { resolveMediaUrl } from "@/lib/api/client";
 import { useSavedGifts } from "@/providers/SavedGiftsProvider";
 import { HeartIcon } from "@/components/icons/HeartIcon";
 
@@ -31,7 +32,7 @@ export function GiftDetailGallery({ gift }: GiftDetailGalleryProps) {
         {gift.imageUrl ? (
           <>
             <img
-              src={gift.imageUrl}
+              src={resolveMediaUrl(gift.imageUrl) ?? gift.imageUrl}
               alt={gift.name}
               className="absolute inset-0 h-full w-full object-cover"
             />

@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     m2_exploration_epsilon: float = 0.10
     osrm_base_url: str | None = None
     uploads_dir: str = "uploads"
+    s3_enabled: bool = False
+    s3_bucket: str | None = None
+    s3_region: str = "ap-southeast-1"
+    s3_access_key_id: str | None = Field(default=None, repr=False)
+    s3_secret_access_key: str | None = Field(default=None, repr=False)
 
     # CORS
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
@@ -58,6 +63,20 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":
         """Reject demo credentials and unsafe cookie/auth settings in production."""
+        if self.s3_enabled:
+            if not self.s3_bucket or "replace" in self.s3_bucket.lower():
+                raise ValueError("ZIPPO_S3_BUCKET is required when ZIPPO_S3_ENABLED is true")
+            if (
+                not self.s3_access_key_id
+                or not self.s3_secret_access_key
+                or "replace" in self.s3_access_key_id.lower()
+                or "replace" in self.s3_secret_access_key.lower()
+            ):
+                raise ValueError(
+                    "Set fresh ZIPPO_S3_ACCESS_KEY_ID and ZIPPO_S3_SECRET_ACCESS_KEY values "
+                    "when ZIPPO_S3_ENABLED is true"
+                )
+
         if self.app_env != "production":
             return self
 

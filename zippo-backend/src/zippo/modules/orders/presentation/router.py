@@ -8,7 +8,7 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Header, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -67,7 +67,7 @@ from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo.shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
 from zippo.shared.infrastructure.uploads import (
     PROOF_IMAGE_TYPES,
-    resolve_uploaded_file,
+    read_uploaded_file,
     save_uploaded_file,
 )
 
@@ -690,7 +690,7 @@ async def upload_delivery_proof_photo(
 ) -> dict[str, str]:
     await service._require_assigned_rider_and_order(principal.user_id, order_id)
     photo_url = await save_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+        settings=request.app.state.settings,
         bucket="proofs",
         prefix=str(order_id),
         file=file,
@@ -703,13 +703,13 @@ async def upload_delivery_proof_photo(
 async def get_delivery_proof_photo(
     filename: str,
     request: Request,
-) -> FileResponse:
-    path, media_type = resolve_uploaded_file(
-        uploads_dir=request.app.state.settings.uploads_dir,
+) -> Response:
+    content, media_type = await read_uploaded_file(
+        settings=request.app.state.settings,
         bucket="proofs",
         filename=filename,
     )
-    return FileResponse(path, media_type=media_type)
+    return Response(content, media_type=media_type)
 
 
 @router.post("/rider/jobs/{order_id}/deliver", response_model=OrderResponse)
