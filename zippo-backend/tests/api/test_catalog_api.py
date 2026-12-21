@@ -3,13 +3,13 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.app import create_app
-from zippo.config import Settings
-from zippo.modules.catalog.presentation.router import router as catalog_router
-from zippo.modules.identity.domain.models import UserRole
-from zippo.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenService
-from zippo.modules.identity.presentation.router import router as identity_router
-from zippo.shared.infrastructure.database import Base
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
+from core_api.modules.catalog.presentation.router import router as catalog_router
+from zippo_shared.domain.enums import UserRole
+from core_api.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenService
+from core_api.modules.identity.presentation.router import router as identity_router
+from zippo_shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio
@@ -35,7 +35,7 @@ async def test_vendor_and_product_api_flow() -> None:
         # Create a vendor_owner JWT using app's token service (RBAC check)
         from uuid import UUID
 
-        from zippo.modules.identity.domain.models import User
+        from core_api.modules.identity.domain.models import User
 
         jwt_svc = JwtTokenService(secret_key=settings.jwt_secret_key)
         vendor_token = jwt_svc.create_access_token(
