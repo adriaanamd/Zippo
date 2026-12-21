@@ -1,6 +1,6 @@
 services:
   postgres:
-    build: ./postgres
+    build: ./database/postgres
     environment:
       POSTGRES_USER: zippo
       POSTGRES_PASSWORD: zippo
@@ -15,29 +15,128 @@ services:
     volumes:
       - zippo_pgdata:/var/lib/postgresql/data
 
-  api:
-    build: .
+  migrate:
+    build:
+      context: .
+      dockerfile: database/Dockerfile
     environment:
       ZIPPO_APP_ENV: development
       ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_DB_SEARCH_PATH: core,mobility,worker,public
       ZIPPO_JWT_SECRET_KEY: change-me-in-staging-32-bytes-minimum!
-    ports:
-      - "8000:8000"
+      ZIPPO_INTERNAL_SERVICE_KEY: dev-internal-service-key-change-me!
+      ZIPPO_AUTO_SEED: ${ZIPPO_AUTO_SEED:-true}
     depends_on:
       postgres:
         condition: service_healthy
-    command: >
-      sh -c "alembic upgrade head && uvicorn zippo.main:app --host 0.0.0.0 --port 8000"
+    command:
+      - sh
+      - -c
+      - |
+        alembic upgrade head
+        if [ "$$ZIPPO_AUTO_SEED" = "true" ]; then
+          python seed.py
+        fi
+    restart: "no"
+
+  core-api:
+    build:
+      context: .
+      dockerfile: services/core-api/Dockerfile
+    environment:
+      ZIPPO_APP_ENV: development
+      ZIPPO_SERVICE_NAME: zippo-core-api
+      ZIPPO_SERVICE_MODE: core
+      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_DB_SEARCH_PATH: core,worker,public
+      ZIPPO_JWT_SECRET_KEY: change-me-in-staging-32-bytes-minimum!
+      ZIPPO_API_KEY: ${ZIPPO_API_KEY:-zippo-dev-api-key}
+      ZIPPO_INTERNAL_SERVICE_KEY: dev-internal-service-key-change-me!
+      ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
+      ZIPPO_CORE_SERVICE_URL: http://core-api:8001
+    ports:
+      - "8001:8001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mobility-api:
+    build:
+      context: .
+      dockerfile: services/mobility-api/Dockerfile
+    environment:
+      ZIPPO_APP_ENV: development
+      ZIPPO_SERVICE_NAME: zippo-mobility-api
+      ZIPPO_SERVICE_MODE: mobility
+      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_DB_SEARCH_PATH: mobility,worker,public
+      ZIPPO_JWT_SECRET_KEY: change-me-in-staging-32-bytes-minimum!
+      ZIPPO_API_KEY: ${ZIPPO_API_KEY:-zippo-dev-api-key}
+      ZIPPO_INTERNAL_SERVICE_KEY: dev-internal-service-key-change-me!
+      ZIPPO_CORE_SERVICE_URL: http://core-api:8001
+      ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
+    ports:
+      - "8002:8002"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   worker:
-    build: .
+    build:
+      context: .
+      dockerfile: services/worker/Dockerfile
     environment:
       ZIPPO_APP_ENV: development
+      ZIPPO_SERVICE_NAME: zippo-worker
+      ZIPPO_SERVICE_MODE: worker
       ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_DB_SEARCH_PATH: worker,public
+      ZIPPO_INTERNAL_SERVICE_KEY: dev-internal-service-key-change-me!
+      ZIPPO_CORE_SERVICE_URL: http://core-api:8001
+      ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["python", "-m", "zippo.worker_main"]
+      migrate:
+        condition: service_completed_successfully
+      core-api:
+        condition: service_healthy
+      mobility-api:
+        condition: service_healthy
+
+  gateway:
+    image: caddy:2-alpine
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./deploy/Caddyfile.local:/etc/caddy/Caddyfile:ro
+    depends_on:
+      core-api:
+        condition: service_healthy
+      mobility-api:
+        condition: service_healthy
 
 volumes:
   zippo_pgdata:
