@@ -5,19 +5,19 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.app import create_app
-from zippo.config import Settings
-from zippo.modules.catalog.domain.models import Product, Vendor
-from zippo.modules.catalog.infrastructure.repositories import (
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
+from core_api.modules.catalog.domain.models import Product, Vendor
+from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
-from zippo.modules.identity.domain.models import User, UserRole
-from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo.modules.intelligence.domain.m3_optimizer import CandidateRider
-from zippo.modules.intelligence.presentation.router import router as intelligence_router
-from zippo.shared.domain.value_objects import GeoPoint, Money, uuid7
-from zippo.shared.infrastructure.database import Base
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from mobility_api.modules.intelligence.domain.m3_optimizer import CandidateRider
+from mobility_api.modules.intelligence.presentation.router import router as intelligence_router
+from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
+from zippo_shared.infrastructure.database import Base
 
 
 class _FixedRiderProvider:
