@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=75.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zippo-worker"
+version = "1.0.0"
+description = "ZIPPO Worker microservice (notifications, SKIP LOCKED jobs, outbox relay, sweeps)"
+requires-python = ">=3.12"
+dependencies = [
+    "zippo-shared>=1.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
