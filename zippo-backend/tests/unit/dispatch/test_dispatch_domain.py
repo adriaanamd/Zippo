@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from zippo.modules.dispatch.domain.models import (
+from mobility_api.modules.dispatch.domain.models import (
     DispatchOffer,
     OfferStatus,
     Rider,
@@ -12,8 +12,8 @@ from zippo.modules.dispatch.domain.models import (
     ServiceZone,
     ShiftStatus,
 )
-from zippo.shared.domain.exceptions import ConflictError, ForbiddenError
-from zippo.shared.domain.value_objects import GeoPoint, Money, uuid7
+from zippo_shared.domain.exceptions import ConflictError, ForbiddenError
+from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
 
 
 def test_unverified_rider_cannot_start_shift() -> None:

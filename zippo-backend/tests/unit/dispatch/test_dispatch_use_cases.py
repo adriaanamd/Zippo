@@ -5,8 +5,8 @@ from uuid import UUID
 
 import pytest
 
-from zippo.modules.dispatch.application.use_cases import DispatchService
-from zippo.modules.dispatch.domain.models import (
+from mobility_api.modules.dispatch.application.use_cases import DispatchService
+from mobility_api.modules.dispatch.domain.models import (
     AssignmentStatus,
     DeliveryAssignment,
     DispatchOffer,
@@ -17,10 +17,10 @@ from zippo.modules.dispatch.domain.models import (
     RiderShift,
     ServiceZone,
 )
-from zippo.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
-from zippo.shared.domain.exceptions import ConflictError
-from zippo.shared.infrastructure.in_memory_bus import InMemoryEventBus
-from zippo.shared.infrastructure.system_clock import FixedClock, Uuid7Generator
+from mobility_api.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
+from zippo_shared.domain.exceptions import ConflictError
+from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
+from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 
 
 class _MemRiderRepo:
@@ -187,7 +187,7 @@ async def test_offer_cascade_accept_and_late_warning() -> None:
     assignment = await svc.accept_offer(user_id=u2, offer_id=pending_r2[0].id)
     assert assignment.rider_id == r2.id
 
-    from zippo.shared.domain.value_objects import GeoPoint
+    from zippo_shared.domain.value_objects import GeoPoint
 
     alert = await svc.evaluate_late_risk(
         order_id=order_id,
