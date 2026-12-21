@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from zippo.modules.intelligence.domain.m3_optimizer import (
+from mobility_api.modules.intelligence.domain.m3_optimizer import (
     AStarTravelTimeAdapter,
     CandidateRider,
     DeliveryOptimizer,
@@ -20,7 +20,7 @@ from zippo.modules.intelligence.domain.m3_optimizer import (
     optimize_delivery,
     path_distance_km,
 )
-from zippo.shared.domain.value_objects import GeoPoint, uuid7
+from zippo_shared.domain.value_objects import GeoPoint, uuid7
 
 
 @pytest.mark.asyncio

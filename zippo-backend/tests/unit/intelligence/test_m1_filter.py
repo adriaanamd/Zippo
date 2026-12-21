@@ -2,13 +2,13 @@
 
 from datetime import UTC, datetime, timedelta
 
-from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor
-from zippo.modules.intelligence.domain.m1_filter import (
+from core_api.modules.catalog.domain.models import Product, ProductTier, Vendor
+from mobility_api.modules.intelligence.domain.m1_filter import (
     GiftFilterQuery,
     GiftIntelligenceFilter,
     M1Weights,
 )
-from zippo.shared.domain.value_objects import GeoPoint, Money, uuid7
+from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
 
 
 def _vendor(name: str = "Harbor Blooms", *, local: bool = True) -> Vendor:

@@ -3,14 +3,14 @@
 import random
 from datetime import UTC, datetime, timedelta
 
-from zippo.modules.catalog.domain.models import Product, Vendor
-from zippo.modules.intelligence.domain.m1_filter import (
+from core_api.modules.catalog.domain.models import Product, Vendor
+from mobility_api.modules.intelligence.domain.m1_filter import (
     GiftFilterQuery,
     GiftIntelligenceFilter,
     M1Weights,
 )
-from zippo.modules.intelligence.domain.m2_recommender import ContentRecommender
-from zippo.shared.domain.value_objects import GeoPoint, Money, uuid7
+from mobility_api.modules.intelligence.domain.m2_recommender import ContentRecommender
+from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
 
 
 def _make_vendor(name: str) -> Vendor:
