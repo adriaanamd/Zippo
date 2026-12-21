@@ -51,15 +51,15 @@ pytest -q
 
 The deployment scaffold targets the low-cost portfolio setup in the [deployment plan](../zippo-docs/app-documentation/portfolio-deployment-plan.md): Vercel serves the Next.js app, one Lightsail VM runs Caddy, `core-api`, `mobility-api`, `worker`, and PostgreSQL, and a private Amazon S3 bucket stores uploads. Use synthetic demo data only. This single VM has no high availability or managed database backups.
 
-The production stack is separate from `docker-compose.yml`, which remains for local development. It keeps PostgreSQL, `core-api`, `mobility-api`, and `worker` private to Docker and publishes only Caddy on ports 80 and 443. Caddy obtains and renews the API domain's HTTPS certificate automatically; DNS must point to the VM and inbound TCP ports 80/443 must be allowed.
+The production stack is separate from `docker-compose.yml`, which remains for local development. It keeps PostgreSQL, `core-api`, `mobility-api`, and `worker` private to Docker and publishes only Caddy on ports 80 and 443. Caddy 2.10.1 or newer obtains and renews a public HTTPS certificate for the Lightsail static IPv4 using Let's Encrypt's `shortlived` profile. These certificates last 160 hours; keep inbound TCP ports 80 and 443 reachable so Caddy can renew them.
 
 S3 uses the Standard class, blocks all public access, uses S3-managed encryption, and expires demo uploads after 180 days by default. The [bucket template](deploy/s3-bucket.yml) lets you change or disable expiration. The backend handles uploads and reads through its API; the browser never receives AWS credentials. S3 charges depend on stored data, requests, and data transfer, so check the [current S3 pricing](https://aws.amazon.com/s3/pricing/) for your region and usage.
 
-The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a restricted app key, CloudFormation manages the bucket, and AWS Budgets sends cost alerts. DNS remains with your domain provider; Caddy obtains HTTPS certificates through ACME.
+The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a restricted app key, CloudFormation manages the bucket, and AWS Budgets sends cost alerts. No domain or DNS record is required; Caddy obtains HTTPS certificates for the static IPv4 through ACME.
 
 ### Prepare the Lightsail VM ($7/month IPv4 + 2 GB swap + S3 ON)
 
-1. Create a Linux VM (1 GB RAM, 2 vCPU, 40 GB SSD, **$7/month** IPv4) in Singapore, attach a static IP, and point `api.<your-domain>` to it. Allow inbound TCP 80 and 443; restrict SSH to your own IP. Do not open ports 5432, 8000, 8001, or 8002.
+1. Create a Linux VM (1 GB RAM, 2 vCPU, 40 GB SSD, **$7/month** IPv4) in Singapore and attach a static IP. Set `ZIPPO_API_DOMAIN` to that public IPv4. Allow inbound TCP 80 and 443; restrict SSH to your own IP. Do not open ports 5432, 8000, 8001, or 8002.
 2. Create the S3 bucket from this repository or your admin computer, using an AWS identity allowed to deploy CloudFormation:
 
    ```bash
@@ -78,7 +78,7 @@ The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a
    sudo ./deploy/setup-lightsail-swap.sh
    ```
 
-5. From `zippo-backend/`, copy the [production environment template](deploy/production.env.example) to `.env.production`. Set the API domain and certificate email. Generate fresh secrets with `openssl rand -hex 32` and replace `POSTGRES_PASSWORD`, `CORE_DB_PASSWORD`, `MOBILITY_DB_PASSWORD`, `WORKER_DB_PASSWORD`, `ZIPPO_API_KEY`, `ZIPPO_JWT_SECRET_KEY`, and `ZIPPO_INTERNAL_SERVICE_KEY`. Keep `ZIPPO_S3_ENABLED=true` and fill in the S3 bucket name and access key values.
+5. From `zippo-backend/`, copy the [production environment template](deploy/production.env.example) to `.env.production`. Set `ZIPPO_API_DOMAIN` to the Lightsail static IPv4 and `ZIPPO_ACME_EMAIL` to an email you monitor. Generate fresh secrets with `openssl rand -hex 32` and replace `POSTGRES_PASSWORD`, `CORE_DB_PASSWORD`, `MOBILITY_DB_PASSWORD`, `WORKER_DB_PASSWORD`, `ZIPPO_API_KEY`, `ZIPPO_JWT_SECRET_KEY`, and `ZIPPO_INTERNAL_SERVICE_KEY`. Keep the database password hexadecimal because it is used in a connection URL. Keep `ZIPPO_S3_ENABLED=true` and fill in the S3 bucket name and access key values.
 6. Restrict the environment file and start the stack:
 
    ```bash
@@ -107,7 +107,7 @@ The seed data uses public demo passwords and synthetic identities. Keep it dispo
 Set the Vercel project root to `zippo-frontend` and add these production environment variables:
 
 ```text
-ZIPPO_BACKEND_URL=https://api.<your-domain>
+ZIPPO_BACKEND_URL=https://<lightsail-static-ip>
 ZIPPO_API_KEY=<the same fresh key set on the backend>
 ```
 

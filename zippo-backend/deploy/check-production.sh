@@ -15,9 +15,9 @@ if [[ ! -f "$env_file" ]]; then
   exit 1
 fi
 
-domain="$(awk -F= '$1 == "ZIPPO_API_DOMAIN" { print $2; exit }' "$env_file" | tr -d '\r')"
-if [[ ! "$domain" =~ ^[[:alnum:].-]+$ ]]; then
-  echo "ZIPPO_API_DOMAIN must be an unquoted DNS hostname in $env_file." >&2
+api_host="$(awk -F= '$1 == "ZIPPO_API_DOMAIN" { print $2; exit }' "$env_file" | tr -d '\r')"
+if [[ ! "$api_host" =~ ^[[:alnum:].-]+$ ]]; then
+  echo "ZIPPO_API_DOMAIN must be an unquoted DNS hostname or IPv4 address in $env_file." >&2
   exit 1
 fi
 
@@ -37,10 +37,10 @@ check_url() {
   return 1
 }
 
-check_url "core-api" "https://$domain/health"
-check_url "mobility-api" "https://$domain/health/mobility"
+check_url "core-api" "https://$api_host/health"
+check_url "mobility-api" "https://$api_host/health/mobility"
 
-internal_status="$(curl --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "https://$domain/internal/v1/config/active")"
+internal_status="$(curl --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "https://$api_host/internal/v1/config/active")"
 if [[ "$internal_status" != "403" ]]; then
   echo "Expected /internal/v1/config/active to be blocked with 403, got: $internal_status" >&2
   exit 1

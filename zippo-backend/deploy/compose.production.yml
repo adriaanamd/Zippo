@@ -205,7 +205,7 @@ services:
     restart: unless-stopped
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11-alpine
     environment:
       ZIPPO_API_DOMAIN: ${ZIPPO_API_DOMAIN:?Set ZIPPO_API_DOMAIN in .env.production}
       ZIPPO_ACME_EMAIL: ${ZIPPO_ACME_EMAIL:?Set ZIPPO_ACME_EMAIL in .env.production}

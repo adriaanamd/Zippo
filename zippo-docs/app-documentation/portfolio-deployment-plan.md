@@ -17,7 +17,7 @@ Keep the Next.js frontend on Vercel Hobby ($0). Run the 3 backend services, Post
 ```text
 Visitor -> Next.js frontend on Vercel Hobby ($0)
         -> Vercel API proxy (sin1)
-        -> HTTPS to api.<existing-domain>
+        -> HTTPS to the Lightsail static IPv4
         -> Caddy API Gateway on Lightsail (64 MB cap)
              ├── /internal/*      -> HTTP 403 (blocked publicly)
              ├── /health/mobility -> mobility-api:8002/health
@@ -38,7 +38,7 @@ Visitor -> Next.js frontend on Vercel Hobby ($0)
 | All 3 microservices, DB, Caddy | One Lightsail Linux/Unix IPv4 VM (1 GB RAM, 2 vCPU, 40 GB SSD) + 2 GB swap | **$7/month** |
 | Uploaded files | Private S3 Standard bucket; 180-day expiry for demo uploads | Usage-based (~$0.01–$0.50/mo for light demo traffic) |
 | Email, SMS, maps | Mock or sandbox integrations | $0 |
-| Domain | Existing domain subdomain (`api.<domain>`) | $0 extra |
+| Domain | Not required; connect directly to the Lightsail static IPv4 | $0 |
 | **Total baseline** | | **~$7–$8/month (stays under $10/month)** |
 
 ### Memory budget on 1 GB RAM + 2 GB swap
@@ -68,7 +68,7 @@ Visitor -> Next.js frontend on Vercel Hobby ($0)
 ### 2. Create the Lightsail VM & enable swap
 
 1. Create a Linux/Unix **1 GB, $7/month** IPv4 bundle in Singapore (`ap-southeast-1`).
-2. Attach its included static IP and point `api.<your-domain>` to it.
+2. Attach its included static IP. No domain or DNS record is required; set `ZIPPO_API_DOMAIN` to this public IPv4. Caddy 2.10.1 or later can obtain a public Let's Encrypt IP certificate with the `shortlived` profile. These certificates last 160 hours and Caddy renews them automatically. Keep ports 80 and 443 reachable for ACME validation. [Let's Encrypt IP certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability), [Caddy support for IP certificates](https://github.com/caddyserver/caddy/issues/7118)
 3. Firewall rules: allow TCP `80` and `443` publicly; allow SSH only from your IP. **Do not** open `5432`, `8000`, `8001`, or `8002`.
 4. After installing Docker Engine + Compose plugin and cloning the repo, run:
 
@@ -84,8 +84,11 @@ Deploy [s3-bucket.yml](../../zippo-backend/deploy/s3-bucket.yml) in `ap-southeas
 ### 4. Configure secrets and deploy
 
 1. Copy [production.env.example](../../zippo-backend/deploy/production.env.example) to `zippo-backend/.env.production`.
-2. Generate **four** fresh 32-byte hex secrets (`openssl rand -hex 32`) for:
+2. Set `ZIPPO_API_DOMAIN` to the Lightsail static IPv4 and `ZIPPO_ACME_EMAIL` to an email you monitor. Generate fresh 32-byte hex secrets with `openssl rand -hex 32` for:
    - `POSTGRES_PASSWORD`
+   - `CORE_DB_PASSWORD`
+   - `MOBILITY_DB_PASSWORD`
+   - `WORKER_DB_PASSWORD`
    - `ZIPPO_API_KEY`
    - `ZIPPO_JWT_SECRET_KEY`
    - `ZIPPO_INTERNAL_SERVICE_KEY`
@@ -97,7 +100,7 @@ Deploy [s3-bucket.yml](../../zippo-backend/deploy/s3-bucket.yml) in `ap-southeas
    ./deploy/check-production.sh
    ```
 
-   `check-production.sh` checks `https://<domain>/health`, `https://<domain>/health/mobility`, and confirms `https://<domain>/internal/v1/config/active` returns HTTP `403`.
+   `check-production.sh` checks `https://<lightsail-static-ip>/health`, `https://<lightsail-static-ip>/health/mobility`, and confirms `https://<lightsail-static-ip>/internal/v1/config/active` returns HTTP `403`.
 
 ### 5. Seed demo data (production)
 
@@ -108,7 +111,7 @@ docker compose --env-file .env.production -f deploy/compose.production.yml \
 
 ### 6. Connect Vercel
 
-Set `ZIPPO_BACKEND_URL=https://api.<your-domain>` and `ZIPPO_API_KEY=<matching key>` in Vercel (server-side only, never `NEXT_PUBLIC_`).
+Set `ZIPPO_BACKEND_URL=https://<lightsail-static-ip>` and `ZIPPO_API_KEY=<matching key>` in Vercel (server-side only, never `NEXT_PUBLIC_`).
 
 ## Local Docker Compose & Auto-Seeding
 

@@ -3,6 +3,12 @@
 }
 
 {$ZIPPO_API_DOMAIN} {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+
 	encode zstd gzip
 
 	# Block internal service-to-service endpoints from public traffic.
