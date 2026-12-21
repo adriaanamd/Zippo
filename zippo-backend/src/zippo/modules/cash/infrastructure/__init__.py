@@ -1,1 +1,0 @@
-"""Cash & Settlement infrastructure adapters."""
