@@ -4,17 +4,17 @@ from datetime import UTC, datetime
 
 import pytest
 
-from zippo.modules.identity.domain.models import User
-from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo.modules.notifications.application import NotificationService
-from zippo.modules.notifications.domain import NotificationChannel, NotificationStatus
-from zippo.modules.notifications.infrastructure import (
+from core_api.modules.identity.domain.models import User
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from worker_service.notifications.application import NotificationService
+from worker_service.notifications.domain import NotificationChannel, NotificationStatus
+from worker_service.notifications.infrastructure import (
     PostgresJobQueueAdapter,
     SqlAlchemyNotificationRepository,
     StubNotificationSender,
 )
-from zippo.shared.infrastructure.database import Base, build_engine, build_session_factory
-from zippo.shared.infrastructure.system_clock import FixedClock, Uuid7Generator
+from zippo_shared.infrastructure.database import Base, build_engine, build_session_factory
+from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 
 
 @pytest.mark.asyncio
