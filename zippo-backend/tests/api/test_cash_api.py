@@ -5,24 +5,24 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.app import create_app
-from zippo.config import Settings
-from zippo.modules.cash.presentation.router import router as cash_router
-from zippo.modules.catalog.domain.models import Product, Vendor
-from zippo.modules.catalog.infrastructure.repositories import (
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
+from core_api.modules.cash.presentation.router import router as cash_router
+from core_api.modules.catalog.domain.models import Product, Vendor
+from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
-from zippo.modules.dispatch.domain.models import Rider
-from zippo.modules.dispatch.infrastructure.repositories import SqlAlchemyRiderRepository
-from zippo.modules.identity.domain.models import User, UserRole
-from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo.modules.identity.infrastructure.security import JwtTokenService
-from zippo.modules.orders.domain.models import Order, PayerMode
-from zippo.modules.orders.domain.state_machine import OrderStatus
-from zippo.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
-from zippo.shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
-from zippo.shared.infrastructure.database import Base
+from mobility_api.modules.dispatch.domain.models import Rider
+from mobility_api.modules.dispatch.infrastructure.repositories import SqlAlchemyRiderRepository
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import JwtTokenService
+from core_api.modules.orders.domain.models import Order, PayerMode
+from zippo_shared.domain.enums import OrderStatus
+from core_api.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
+from zippo_shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
+from zippo_shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio
