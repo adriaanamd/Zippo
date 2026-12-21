@@ -111,6 +111,17 @@ def test_production_compose_matches_7_dollar_lightsail_and_s3_on() -> None:
     for svc_name in ("postgres", "migrate", "core-api", "mobility-api", "worker", "caddy"):
         assert "mem_limit" in services[svc_name]
 
+    assert services["core-api"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
+        "postgresql+psycopg://zippo_core:"
+    )
+    assert services["mobility-api"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
+        "postgresql+psycopg://zippo_mobility:"
+    )
+    assert services["worker"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
+        "postgresql+psycopg://zippo_worker:"
+    )
+    assert (BACKEND_DIR / "database" / "provision_roles.py").exists()
+
     for svc_name in ("core-api", "mobility-api", "worker"):
         env = services[svc_name]["environment"]
         assert "ZIPPO_INTERNAL_SERVICE_KEY" in env
@@ -131,6 +142,15 @@ def test_local_compose_enables_auto_seed_and_gateway() -> None:
         "gateway",
     }
     assert services["migrate"]["environment"]["ZIPPO_AUTO_SEED"] == "${ZIPPO_AUTO_SEED:-true}"
+    assert services["core-api"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
+        "postgresql+psycopg://zippo_core:"
+    )
+    assert services["mobility-api"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
+        "postgresql+psycopg://zippo_mobility:"
+    )
+    assert services["worker"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
+        "postgresql+psycopg://zippo_worker:"
+    )
     assert "8000:8000" in services["gateway"]["ports"]
 
 

@@ -59,6 +59,9 @@ services:
       ZIPPO_DEBUG: "false"
       ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
       ZIPPO_DB_SEARCH_PATH: core,mobility,worker,public
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in .env.production}
+      MOBILITY_DB_PASSWORD: ${MOBILITY_DB_PASSWORD:?Set MOBILITY_DB_PASSWORD in .env.production}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?Set WORKER_DB_PASSWORD in .env.production}
       ZIPPO_S3_ENABLED: ${ZIPPO_S3_ENABLED:-true}
       ZIPPO_S3_BUCKET: ${ZIPPO_S3_BUCKET:-}
       ZIPPO_S3_REGION: ${ZIPPO_S3_REGION:-ap-southeast-1}
@@ -67,7 +70,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["alembic", "upgrade", "head"]
+    command: ["sh", "-c", "alembic upgrade head && python provision_roles.py"]
     mem_limit: 192m
     logging: *default-logging
     restart: "no"
@@ -86,7 +89,7 @@ services:
       ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
       ZIPPO_COOKIE_SECURE: "true"
       ZIPPO_DEBUG: "false"
-      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo_core:${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD in .env.production}@postgres:5432/zippo"
       ZIPPO_DB_SEARCH_PATH: core,worker,public
       ZIPPO_CORE_SERVICE_URL: http://core-api:8001
       ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
@@ -134,7 +137,7 @@ services:
       ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
       ZIPPO_COOKIE_SECURE: "true"
       ZIPPO_DEBUG: "false"
-      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo_mobility:${MOBILITY_DB_PASSWORD:?Set MOBILITY_DB_PASSWORD in .env.production}@postgres:5432/zippo"
       ZIPPO_DB_SEARCH_PATH: mobility,worker,public
       ZIPPO_CORE_SERVICE_URL: http://core-api:8001
       ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
@@ -183,7 +186,7 @@ services:
       ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
       ZIPPO_COOKIE_SECURE: "true"
       ZIPPO_DEBUG: "false"
-      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo_worker:${WORKER_DB_PASSWORD:?Set WORKER_DB_PASSWORD in .env.production}@postgres:5432/zippo"
       ZIPPO_DB_SEARCH_PATH: worker,public
       ZIPPO_CORE_SERVICE_URL: http://core-api:8001
       ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002

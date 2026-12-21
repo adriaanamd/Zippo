@@ -23,6 +23,9 @@ services:
       ZIPPO_APP_ENV: development
       ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
       ZIPPO_DB_SEARCH_PATH: core,mobility,worker,public
+      CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-zippo_core_dev}
+      MOBILITY_DB_PASSWORD: ${MOBILITY_DB_PASSWORD:-zippo_mobility_dev}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:-zippo_worker_dev}
       ZIPPO_JWT_SECRET_KEY: change-me-in-staging-32-bytes-minimum!
       ZIPPO_INTERNAL_SERVICE_KEY: dev-internal-service-key-change-me!
       ZIPPO_AUTO_SEED: ${ZIPPO_AUTO_SEED:-true}
@@ -34,6 +37,7 @@ services:
       - -c
       - |
         alembic upgrade head
+        python provision_roles.py
         if [ "$$ZIPPO_AUTO_SEED" = "true" ]; then
           python seed.py
         fi
@@ -47,7 +51,7 @@ services:
       ZIPPO_APP_ENV: development
       ZIPPO_SERVICE_NAME: zippo-core-api
       ZIPPO_SERVICE_MODE: core
-      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo_core:${CORE_DB_PASSWORD:-zippo_core_dev}@postgres:5432/zippo
       ZIPPO_DB_SEARCH_PATH: core,worker,public
       ZIPPO_JWT_SECRET_KEY: change-me-in-staging-32-bytes-minimum!
       ZIPPO_API_KEY: ${ZIPPO_API_KEY:-zippo-dev-api-key}
@@ -79,7 +83,7 @@ services:
       ZIPPO_APP_ENV: development
       ZIPPO_SERVICE_NAME: zippo-mobility-api
       ZIPPO_SERVICE_MODE: mobility
-      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo_mobility:${MOBILITY_DB_PASSWORD:-zippo_mobility_dev}@postgres:5432/zippo
       ZIPPO_DB_SEARCH_PATH: mobility,worker,public
       ZIPPO_JWT_SECRET_KEY: change-me-in-staging-32-bytes-minimum!
       ZIPPO_API_KEY: ${ZIPPO_API_KEY:-zippo-dev-api-key}
@@ -111,7 +115,7 @@ services:
       ZIPPO_APP_ENV: development
       ZIPPO_SERVICE_NAME: zippo-worker
       ZIPPO_SERVICE_MODE: worker
-      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
+      ZIPPO_DATABASE_URL: postgresql+psycopg://zippo_worker:${WORKER_DB_PASSWORD:-zippo_worker_dev}@postgres:5432/zippo
       ZIPPO_DB_SEARCH_PATH: worker,public
       ZIPPO_INTERNAL_SERVICE_KEY: dev-internal-service-key-change-me!
       ZIPPO_CORE_SERVICE_URL: http://core-api:8001
