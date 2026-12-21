@@ -11,13 +11,13 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
-from zippo.bootstrap.container import create_full_app
-from zippo.config import Settings
-from zippo.modules.cash.infrastructure.models import LedgerEntryORM
-from zippo.modules.dispatch.application.coordinator import run_dispatch_and_late_risk_sweep
-from zippo.modules.dispatch.application.use_cases import DispatchService
-from zippo.modules.dispatch.domain.models import Rider
-from zippo.modules.dispatch.infrastructure.repositories import (
+from tests.service_harness import create_microservice_test_gateway as create_full_app
+from zippo_shared.config import Settings
+from core_api.modules.cash.infrastructure.models import LedgerEntryORM
+from mobility_api.modules.dispatch.application.coordinator import run_dispatch_and_late_risk_sweep
+from mobility_api.modules.dispatch.application.use_cases import DispatchService
+from mobility_api.modules.dispatch.domain.models import Rider
+from mobility_api.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDeliveryAssignmentRepository,
     SqlAlchemyDispatchOfferRepository,
     SqlAlchemyRiderDocumentRepository,
@@ -26,20 +26,20 @@ from zippo.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyRiderShiftRepository,
     SqlAlchemyServiceZoneRepository,
 )
-from zippo.modules.identity.domain.models import User, UserRole
-from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo.modules.identity.infrastructure.security import JwtTokenService
-from zippo.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
-from zippo.modules.notifications.application import NotificationService
-from zippo.modules.notifications.infrastructure import (
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import JwtTokenService
+from mobility_api.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
+from worker_service.notifications.application import NotificationService
+from worker_service.notifications.infrastructure import (
     PostgresJobQueueAdapter,
     SqlAlchemyNotificationRepository,
     StubNotificationSender,
 )
-from zippo.modules.orders.infrastructure.models import OrderORM
-from zippo.shared.infrastructure.database import Base
-from zippo.shared.infrastructure.in_memory_bus import InMemoryEventBus
-from zippo.shared.infrastructure.system_clock import SystemClock, Uuid7Generator
+from core_api.modules.orders.infrastructure.models import OrderORM
+from zippo_shared.infrastructure.database import Base
+from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
+from zippo_shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
 PNG_BYTES = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
