@@ -53,8 +53,8 @@ temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "$temp_dir"' EXIT
 
 aws s3 sync "s3://$bucket/zippo/" "$temp_dir/"
-docker compose --env-file "$env_file" -f "$compose_file" cp "$temp_dir/." api:/app/uploads/
-docker compose --env-file "$env_file" -f "$compose_file" exec -T -u 0 api \
+docker compose --env-file "$env_file" -f "$compose_file" cp "$temp_dir/." core-api:/app/uploads/
+docker compose --env-file "$env_file" -f "$compose_file" exec -T -u 0 core-api \
   chown -R 10001:10001 /app/uploads
 
 echo "S3 upload objects copied into the persistent local uploads volume. Set ZIPPO_S3_ENABLED=false and redeploy when ready."
