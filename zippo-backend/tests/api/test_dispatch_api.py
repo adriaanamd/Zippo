@@ -3,20 +3,20 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.app import create_app
-from zippo.config import Settings
-from zippo.modules.dispatch.domain.models import Rider, ServiceZone
-from zippo.modules.dispatch.infrastructure.repositories import (
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
+from mobility_api.modules.dispatch.domain.models import Rider, ServiceZone
+from mobility_api.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDispatchOfferRepository,
     SqlAlchemyRiderRepository,
     SqlAlchemyServiceZoneRepository,
 )
-from zippo.modules.dispatch.presentation.router import router as dispatch_router
-from zippo.modules.identity.domain.models import User, UserRole
-from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo.modules.identity.infrastructure.security import JwtTokenService
-from zippo.shared.domain.value_objects import Money, uuid7
-from zippo.shared.infrastructure.database import Base
+from mobility_api.modules.dispatch.presentation.router import router as dispatch_router
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import JwtTokenService
+from zippo_shared.domain.value_objects import Money, uuid7
+from zippo_shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio
@@ -55,7 +55,7 @@ async def test_rider_shift_location_and_offer_accept_api() -> None:
         )
         from datetime import UTC, datetime, timedelta
 
-        from zippo.modules.dispatch.domain.models import DispatchOffer
+        from mobility_api.modules.dispatch.domain.models import DispatchOffer
 
         await SqlAlchemyDispatchOfferRepository(session).save(
             DispatchOffer(
