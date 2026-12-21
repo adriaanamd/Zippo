@@ -6,16 +6,16 @@ from zoneinfo import ZoneInfo
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.container import create_full_app
-from zippo.config import Settings
-from zippo.modules.identity.domain.models import User, UserRole
-from zippo.modules.identity.infrastructure.repositories import (
+from tests.service_harness import create_microservice_test_gateway as create_full_app
+from zippo_shared.config import Settings
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import (
     LoggingSmsOtpAdapter,
     SqlAlchemyUserRepository,
 )
-from zippo.modules.identity.infrastructure.security import JwtTokenService
-from zippo.seed import seed_staging_data
-from zippo.shared.infrastructure.database import Base
+from core_api.modules.identity.infrastructure.security import JwtTokenService
+from database.seed import seed_staging_data
+from zippo_shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio
@@ -123,7 +123,7 @@ async def test_full_e2e_gifting_cod_fulfillment_and_ops_journey() -> None:
         async with app.state.session_factory() as session:
             from uuid import UUID
 
-            from zippo.modules.catalog.infrastructure.repositories import SqlAlchemyVendorRepository
+            from core_api.modules.catalog.infrastructure.repositories import SqlAlchemyVendorRepository
 
             v = await SqlAlchemyVendorRepository(session).get_by_id(UUID(chosen["vendor_id"]))
             assert v is not None
