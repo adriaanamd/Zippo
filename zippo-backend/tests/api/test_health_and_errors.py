@@ -4,9 +4,9 @@ import pytest
 from fastapi import APIRouter
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.app import create_app
-from zippo.config import Settings
-from zippo.shared.domain.exceptions import BudgetViolationError
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
+from zippo_shared.domain.exceptions import BudgetViolationError
 
 
 @pytest.mark.asyncio
