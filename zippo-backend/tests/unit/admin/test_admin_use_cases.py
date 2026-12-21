@@ -5,19 +5,19 @@ from uuid import UUID
 
 import pytest
 
-from zippo.modules.admin.application import AdminService
-from zippo.modules.admin.domain import (
+from core_api.modules.admin.application import AdminService
+from core_api.modules.admin.domain import (
     AuditLogEntry,
     ConfigVersion,
     FeatureFlag,
     compute_gini,
 )
-from zippo.modules.cash.domain.models import CashRemittance
-from zippo.modules.catalog.domain.models import Product, Vendor
-from zippo.modules.dispatch.domain.models import Rider
-from zippo.modules.orders.domain.models import Order, OrderEvent
-from zippo.shared.domain.value_objects import GeoPoint, Money
-from zippo.shared.infrastructure.system_clock import FixedClock, Uuid7Generator
+from core_api.modules.cash.domain.models import CashRemittance
+from core_api.modules.catalog.domain.models import Product, Vendor
+from mobility_api.modules.dispatch.domain.models import Rider
+from core_api.modules.orders.domain.models import Order, OrderEvent
+from zippo_shared.domain.value_objects import GeoPoint, Money
+from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 
 
 class _MemAuditRepo:
