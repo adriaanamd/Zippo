@@ -1,1 +1,0 @@
-"""Catalog & Vendors bounded context."""
