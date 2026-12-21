@@ -21,16 +21,28 @@ if [[ ! "$domain" =~ ^[[:alnum:].-]+$ ]]; then
   exit 1
 fi
 
-health_url="https://$domain/health"
-for attempt in {1..12}; do
-  if curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "$health_url"; then
-    printf '\nHTTPS health check passed: %s\n' "$health_url"
-    exit 0
-  fi
-  if (( attempt < 12 )); then
-    sleep 5
-  fi
-done
+check_url() {
+  local label="$1"
+  local url="$2"
+  for attempt in {1..12}; do
+    if curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "$url"; then
+      printf '\nHTTPS %s health check passed: %s\n' "$label" "$url"
+      return 0
+    fi
+    if (( attempt < 12 )); then
+      sleep 5
+    fi
+  done
+  echo "Health check failed after 12 attempts ($label): $url" >&2
+  return 1
+}
 
-echo "Health check failed after 12 attempts: $health_url" >&2
-exit 1
+check_url "core-api" "https://$domain/health"
+check_url "mobility-api" "https://$domain/health/mobility"
+
+internal_status="$(curl --silent --output /dev/null --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "https://$domain/internal/v1/config/active")"
+if [[ "$internal_status" != "403" ]]; then
+  echo "Expected /internal/v1/config/active to be blocked with 403, got: $internal_status" >&2
+  exit 1
+fi
+echo "Internal endpoint protection verified (HTTP 403)."
