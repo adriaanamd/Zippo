@@ -21,6 +21,7 @@ services:
       dockerfile: database/Dockerfile
     environment:
       ZIPPO_APP_ENV: development
+      ZIPPO_SERVICE_MODE: migrate
       ZIPPO_DATABASE_URL: postgresql+psycopg://zippo:zippo@postgres:5432/zippo
       ZIPPO_DB_SEARCH_PATH: core,mobility,worker,public
       CORE_DB_PASSWORD: ${CORE_DB_PASSWORD:-zippo_core_dev}

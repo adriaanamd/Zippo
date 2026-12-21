@@ -51,7 +51,7 @@ services:
       dockerfile: database/Dockerfile
     environment:
       ZIPPO_APP_ENV: production
-      ZIPPO_SERVICE_MODE: monolith
+      ZIPPO_SERVICE_MODE: migrate
       ZIPPO_API_KEY: ${ZIPPO_API_KEY:?Set ZIPPO_API_KEY in .env.production}
       ZIPPO_REQUIRE_API_KEY: "true"
       ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}

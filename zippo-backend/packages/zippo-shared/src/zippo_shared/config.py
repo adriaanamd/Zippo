@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     app_name: str = "ZIPPO API"
     app_env: Literal["development", "test", "staging", "production"] = "development"
     service_name: str = "zippo-api"
-    service_mode: Literal["monolith", "core", "mobility", "worker"] = "monolith"
+    service_mode: Literal["migrate", "core", "mobility", "worker"] = "core"
     debug: bool = False
     timezone: str = "Asia/Manila"
 
@@ -100,7 +100,7 @@ class Settings(BaseSettings):
                     f"{setting_name} must be a fresh secret with at least 32 characters"
                 )
 
-        if self.service_mode != "monolith" and (
+        if self.service_mode in {"core", "mobility", "worker"} and (
             len(self.internal_service_key) < 32 or "replace" in self.internal_service_key.lower()
         ):
             raise ValueError(

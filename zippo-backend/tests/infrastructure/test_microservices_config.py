@@ -111,6 +111,7 @@ def test_production_compose_matches_7_dollar_lightsail_and_s3_on() -> None:
     for svc_name in ("postgres", "migrate", "core-api", "mobility-api", "worker", "caddy"):
         assert "mem_limit" in services[svc_name]
 
+    assert services["migrate"]["environment"]["ZIPPO_SERVICE_MODE"] == "migrate"
     assert services["core-api"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
         "postgresql+psycopg://zippo_core:"
     )
@@ -142,6 +143,7 @@ def test_local_compose_enables_auto_seed_and_gateway() -> None:
         "gateway",
     }
     assert services["migrate"]["environment"]["ZIPPO_AUTO_SEED"] == "${ZIPPO_AUTO_SEED:-true}"
+    assert services["migrate"]["environment"]["ZIPPO_SERVICE_MODE"] == "migrate"
     assert services["core-api"]["environment"]["ZIPPO_DATABASE_URL"].startswith(
         "postgresql+psycopg://zippo_core:"
     )
