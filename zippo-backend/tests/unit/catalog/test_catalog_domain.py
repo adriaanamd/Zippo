@@ -4,15 +4,15 @@ from datetime import UTC, datetime, time
 
 import pytest
 
-from zippo.modules.catalog.domain.models import (
+from core_api.modules.catalog.domain.models import (
     Product,
     ProductTier,
     Vendor,
     VendorApprovalStatus,
     VendorHours,
 )
-from zippo.shared.domain.exceptions import ConflictError, ValidationError
-from zippo.shared.domain.value_objects import GeoPoint, Money, uuid7
+from zippo_shared.domain.exceptions import ConflictError, ValidationError
+from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
 
 
 def test_food_product_requires_allergen_info() -> None:

@@ -5,11 +5,11 @@ from uuid import UUID
 
 import pytest
 
-from zippo.modules.catalog.application.use_cases import CatalogService
-from zippo.modules.catalog.domain.models import Product, ProductTier, Vendor, VendorDocument
-from zippo.shared.domain.exceptions import ValidationError
-from zippo.shared.infrastructure.in_memory_bus import InMemoryEventBus
-from zippo.shared.infrastructure.system_clock import FixedClock, Uuid7Generator
+from core_api.modules.catalog.application.use_cases import CatalogService
+from core_api.modules.catalog.domain.models import Product, ProductTier, Vendor, VendorDocument
+from zippo_shared.domain.exceptions import ValidationError
+from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
+from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 
 
 class _InMemoryVendorRepo:
