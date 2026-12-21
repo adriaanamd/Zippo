@@ -6,11 +6,27 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# Sized for a $7/month AWS Lightsail IPv4 VM (1 GB RAM, 2 vCPU, 40 GB SSD)
+# paired with a 2 GB swapfile (see deploy/setup-lightsail-swap.sh) and private S3 uploads.
 services:
   postgres:
     build:
       context: ..
-      dockerfile: postgres/Dockerfile
+      dockerfile: database/postgres/Dockerfile
+    command:
+      - postgres
+      - -c
+      - shared_buffers=96MB
+      - -c
+      - effective_cache_size=256MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - wal_buffers=4MB
+      - -c
+      - max_connections=40
     environment:
       POSTGRES_DB: zippo
       POSTGRES_USER: zippo
@@ -25,21 +41,55 @@ services:
       - "5432"
     volumes:
       - zippo_pgdata:/var/lib/postgresql/data
+    mem_limit: 320m
     logging: *default-logging
     restart: unless-stopped
 
-  api:
+  migrate:
     build:
       context: ..
-      dockerfile: Dockerfile
+      dockerfile: database/Dockerfile
     environment:
       ZIPPO_APP_ENV: production
+      ZIPPO_SERVICE_MODE: monolith
       ZIPPO_API_KEY: ${ZIPPO_API_KEY:?Set ZIPPO_API_KEY in .env.production}
       ZIPPO_REQUIRE_API_KEY: "true"
       ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
       ZIPPO_COOKIE_SECURE: "true"
       ZIPPO_DEBUG: "false"
       ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_DB_SEARCH_PATH: core,mobility,worker,public
+      ZIPPO_S3_ENABLED: ${ZIPPO_S3_ENABLED:-true}
+      ZIPPO_S3_BUCKET: ${ZIPPO_S3_BUCKET:-}
+      ZIPPO_S3_REGION: ${ZIPPO_S3_REGION:-ap-southeast-1}
+      ZIPPO_S3_ACCESS_KEY_ID: ${ZIPPO_S3_ACCESS_KEY_ID:-}
+      ZIPPO_S3_SECRET_ACCESS_KEY: ${ZIPPO_S3_SECRET_ACCESS_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["alembic", "upgrade", "head"]
+    mem_limit: 192m
+    logging: *default-logging
+    restart: "no"
+
+  core-api:
+    build:
+      context: ..
+      dockerfile: services/core-api/Dockerfile
+    environment:
+      ZIPPO_APP_ENV: production
+      ZIPPO_SERVICE_NAME: zippo-core-api
+      ZIPPO_SERVICE_MODE: core
+      ZIPPO_API_KEY: ${ZIPPO_API_KEY:?Set ZIPPO_API_KEY in .env.production}
+      ZIPPO_REQUIRE_API_KEY: "true"
+      ZIPPO_INTERNAL_SERVICE_KEY: ${ZIPPO_INTERNAL_SERVICE_KEY:?Set ZIPPO_INTERNAL_SERVICE_KEY in .env.production}
+      ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
+      ZIPPO_COOKIE_SECURE: "true"
+      ZIPPO_DEBUG: "false"
+      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_DB_SEARCH_PATH: core,worker,public
+      ZIPPO_CORE_SERVICE_URL: http://core-api:8001
+      ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
       ZIPPO_UPLOADS_DIR: /app/uploads
       ZIPPO_CORS_ORIGINS: "[]"
       ZIPPO_S3_ENABLED: ${ZIPPO_S3_ENABLED:-true}
@@ -48,7 +98,7 @@ services:
       ZIPPO_S3_ACCESS_KEY_ID: ${ZIPPO_S3_ACCESS_KEY_ID:-}
       ZIPPO_S3_SECRET_ACCESS_KEY: ${ZIPPO_S3_SECRET_ACCESS_KEY:-}
     expose:
-      - "8000"
+      - "8001"
     volumes:
       - zippo_uploads:/app/uploads
     healthcheck:
@@ -56,18 +106,65 @@ services:
         - CMD
         - python
         - -c
-        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 90s
+      start_period: 60s
     depends_on:
       postgres:
         condition: service_healthy
-    command:
-      - sh
-      - -c
-      - alembic upgrade head && exec uvicorn zippo.main:app --host 0.0.0.0 --port 8000
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 220m
+    logging: *default-logging
+    restart: unless-stopped
+
+  mobility-api:
+    build:
+      context: ..
+      dockerfile: services/mobility-api/Dockerfile
+    environment:
+      ZIPPO_APP_ENV: production
+      ZIPPO_SERVICE_NAME: zippo-mobility-api
+      ZIPPO_SERVICE_MODE: mobility
+      ZIPPO_API_KEY: ${ZIPPO_API_KEY:?Set ZIPPO_API_KEY in .env.production}
+      ZIPPO_REQUIRE_API_KEY: "true"
+      ZIPPO_INTERNAL_SERVICE_KEY: ${ZIPPO_INTERNAL_SERVICE_KEY:?Set ZIPPO_INTERNAL_SERVICE_KEY in .env.production}
+      ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
+      ZIPPO_COOKIE_SECURE: "true"
+      ZIPPO_DEBUG: "false"
+      ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_DB_SEARCH_PATH: mobility,worker,public
+      ZIPPO_CORE_SERVICE_URL: http://core-api:8001
+      ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
+      ZIPPO_UPLOADS_DIR: /app/uploads
+      ZIPPO_CORS_ORIGINS: "[]"
+      ZIPPO_S3_ENABLED: ${ZIPPO_S3_ENABLED:-true}
+      ZIPPO_S3_BUCKET: ${ZIPPO_S3_BUCKET:-}
+      ZIPPO_S3_REGION: ${ZIPPO_S3_REGION:-ap-southeast-1}
+      ZIPPO_S3_ACCESS_KEY_ID: ${ZIPPO_S3_ACCESS_KEY_ID:-}
+      ZIPPO_S3_SECRET_ACCESS_KEY: ${ZIPPO_S3_SECRET_ACCESS_KEY:-}
+    expose:
+      - "8002"
+    volumes:
+      - zippo_uploads:/app/uploads
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    mem_limit: 180m
     logging: *default-logging
     restart: unless-stopped
 
@@ -75,19 +172,32 @@ services:
     profiles: [worker]
     build:
       context: ..
-      dockerfile: Dockerfile
+      dockerfile: services/worker/Dockerfile
     environment:
       ZIPPO_APP_ENV: production
+      ZIPPO_SERVICE_NAME: zippo-worker
+      ZIPPO_SERVICE_MODE: worker
       ZIPPO_API_KEY: ${ZIPPO_API_KEY:?Set ZIPPO_API_KEY in .env.production}
       ZIPPO_REQUIRE_API_KEY: "true"
+      ZIPPO_INTERNAL_SERVICE_KEY: ${ZIPPO_INTERNAL_SERVICE_KEY:?Set ZIPPO_INTERNAL_SERVICE_KEY in .env.production}
       ZIPPO_JWT_SECRET_KEY: ${ZIPPO_JWT_SECRET_KEY:?Set ZIPPO_JWT_SECRET_KEY in .env.production}
       ZIPPO_COOKIE_SECURE: "true"
       ZIPPO_DEBUG: "false"
       ZIPPO_DATABASE_URL: "postgresql+psycopg://zippo:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.production}@postgres:5432/zippo"
+      ZIPPO_DB_SEARCH_PATH: worker,public
+      ZIPPO_CORE_SERVICE_URL: http://core-api:8001
+      ZIPPO_MOBILITY_SERVICE_URL: http://mobility-api:8002
+      ZIPPO_S3_ENABLED: ${ZIPPO_S3_ENABLED:-true}
+      ZIPPO_S3_BUCKET: ${ZIPPO_S3_BUCKET:-}
+      ZIPPO_S3_REGION: ${ZIPPO_S3_REGION:-ap-southeast-1}
+      ZIPPO_S3_ACCESS_KEY_ID: ${ZIPPO_S3_ACCESS_KEY_ID:-}
+      ZIPPO_S3_SECRET_ACCESS_KEY: ${ZIPPO_S3_SECRET_ACCESS_KEY:-}
     depends_on:
-      api:
+      core-api:
         condition: service_healthy
-    command: ["python", "-m", "zippo.worker_main"]
+      mobility-api:
+        condition: service_healthy
+    mem_limit: 120m
     logging: *default-logging
     restart: unless-stopped
 
@@ -104,8 +214,11 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      api:
+      core-api:
         condition: service_healthy
+      mobility-api:
+        condition: service_healthy
+    mem_limit: 64m
     logging: *default-logging
     restart: unless-stopped
 
