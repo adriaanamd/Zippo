@@ -4,14 +4,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from zippo.modules.orders.domain.models import Order, PayerMode
-from zippo.modules.orders.domain.state_machine import OrderStatus
-from zippo.shared.domain.exceptions import (
+from core_api.modules.orders.domain.models import Order, PayerMode
+from zippo_shared.domain.enums import OrderStatus
+from zippo_shared.domain.exceptions import (
     BudgetViolationError,
     InvalidStateTransitionError,
     ValidationError,
 )
-from zippo.shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
+from zippo_shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
 
 
 def _sample_order(*, is_surprise: bool = False) -> Order:

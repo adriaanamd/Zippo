@@ -5,16 +5,16 @@ from uuid import UUID
 
 import pytest
 
-from zippo.modules.catalog.domain.models import Product, Vendor
-from zippo.modules.dispatch.domain.models import DeliveryAssignment, Rider
-from zippo.modules.identity.domain.models import User
-from zippo.modules.orders.application.use_cases import DefaultCodRiskChecker, OrderService
-from zippo.modules.orders.domain.models import DeliveryProof, Order, OrderEvent, PayerMode
-from zippo.modules.orders.domain.state_machine import OrderStatus
-from zippo.shared.domain.exceptions import ForbiddenError, ValidationError
-from zippo.shared.domain.value_objects import GeoPoint, Money
-from zippo.shared.infrastructure.in_memory_bus import InMemoryEventBus
-from zippo.shared.infrastructure.system_clock import FixedClock, Uuid7Generator
+from core_api.modules.catalog.domain.models import Product, Vendor
+from mobility_api.modules.dispatch.domain.models import DeliveryAssignment, Rider
+from core_api.modules.identity.domain.models import User
+from core_api.modules.orders.application.use_cases import DefaultCodRiskChecker, OrderService
+from core_api.modules.orders.domain.models import DeliveryProof, Order, OrderEvent, PayerMode
+from zippo_shared.domain.enums import OrderStatus
+from zippo_shared.domain.exceptions import ForbiddenError, ValidationError
+from zippo_shared.domain.value_objects import GeoPoint, Money
+from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
+from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 
 
 class _MemOrderRepo:
