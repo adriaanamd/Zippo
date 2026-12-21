@@ -5,8 +5,8 @@ from uuid import UUID
 
 import pytest
 
-from zippo.modules.cash.application.use_cases import CashService
-from zippo.modules.cash.domain.models import (
+from core_api.modules.cash.application.use_cases import CashService
+from core_api.modules.cash.domain.models import (
     BuyerCodStrike,
     CashRemittance,
     CodCollection,
@@ -14,12 +14,12 @@ from zippo.modules.cash.domain.models import (
     RiderCashBalance,
     VendorPayout,
 )
-from zippo.modules.dispatch.domain.models import DeliveryAssignment, Rider
-from zippo.modules.orders.domain.models import Order, OrderEvent, PayerMode
-from zippo.modules.orders.domain.state_machine import OrderStatus
-from zippo.shared.domain.value_objects import GeoPoint, Money, TimeWindow
-from zippo.shared.infrastructure.in_memory_bus import InMemoryEventBus
-from zippo.shared.infrastructure.system_clock import FixedClock, Uuid7Generator
+from mobility_api.modules.dispatch.domain.models import DeliveryAssignment, Rider
+from core_api.modules.orders.domain.models import Order, OrderEvent, PayerMode
+from zippo_shared.domain.enums import OrderStatus
+from zippo_shared.domain.value_objects import GeoPoint, Money, TimeWindow
+from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
+from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 
 
 class _MemOrderRepo:

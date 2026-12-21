@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from zippo.modules.cash.domain.models import (
+from core_api.modules.cash.domain.models import (
     BalancedTransactionBuilder,
     RiderCashBalance,
     assert_buyer_cod_limit,
 )
-from zippo.shared.domain.exceptions import ForbiddenError, InvariantViolationError
-from zippo.shared.domain.value_objects import Money, uuid7
+from zippo_shared.domain.exceptions import ForbiddenError, InvariantViolationError
+from zippo_shared.domain.value_objects import Money, uuid7
 
 
 def test_ledger_rejects_unbalanced_entries() -> None:
