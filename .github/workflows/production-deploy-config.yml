@@ -5,15 +5,17 @@ on:
     paths:
       - ".github/workflows/production-deploy-config.yml"
       - "zippo-backend/deploy/**"
-      - "zippo-backend/Dockerfile"
-      - "zippo-backend/postgres/Dockerfile"
+      - "zippo-backend/packages/**"
+      - "zippo-backend/services/**"
+      - "zippo-backend/database/**"
   push:
     branches: [main]
     paths:
       - ".github/workflows/production-deploy-config.yml"
       - "zippo-backend/deploy/**"
-      - "zippo-backend/Dockerfile"
-      - "zippo-backend/postgres/Dockerfile"
+      - "zippo-backend/packages/**"
+      - "zippo-backend/services/**"
+      - "zippo-backend/database/**"
   workflow_dispatch:
 
 permissions:
@@ -36,3 +38,4 @@ jobs:
           bash -n zippo-backend/deploy/deploy-production.sh
           bash -n zippo-backend/deploy/check-production.sh
           bash -n zippo-backend/deploy/migrate-s3-uploads-to-local.sh
+          bash -n zippo-backend/deploy/setup-lightsail-swap.sh
