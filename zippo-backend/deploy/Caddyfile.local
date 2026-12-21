@@ -1,0 +1,34 @@
+:8000 {
+	encode zstd gzip
+
+	# Block internal service-to-service endpoints through the gateway.
+	@internal path /internal /internal/*
+	respond @internal 403
+
+	handle /health/mobility {
+		rewrite * /health
+		reverse_proxy mobility-api:8002 {
+			flush_interval -1
+		}
+	}
+
+	@mobility_prefix path /v1/gift-requests /v1/recommendations/* /v1/delivery/quote /v1/zones /v1/rider/profile /v1/rider/shift /v1/rider/location /v1/rider/documents /v1/rider/documents/* /v1/uploads/rider-docs/* /v1/rider/dashboard /v1/rider/offers /v1/rider/offers/* /v1/rider/events
+	handle @mobility_prefix {
+		reverse_proxy mobility-api:8002 {
+			flush_interval -1
+		}
+	}
+
+	@mobility_claim path_regexp ^/v1/rider/jobs/[^/]+/claim$
+	handle @mobility_claim {
+		reverse_proxy mobility-api:8002 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy core-api:8001 {
+			flush_interval -1
+		}
+	}
+}
