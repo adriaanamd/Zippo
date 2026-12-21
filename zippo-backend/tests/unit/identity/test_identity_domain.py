@@ -4,10 +4,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from zippo.modules.identity.domain.models import Session, User, UserRole
-from zippo.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenService
-from zippo.shared.domain.exceptions import ForbiddenError, UnauthorizedError
-from zippo.shared.domain.value_objects import uuid7
+from core_api.modules.identity.domain.models import Session, User, UserRole
+from core_api.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenService
+from zippo_shared.domain.exceptions import ForbiddenError, UnauthorizedError
+from zippo_shared.domain.value_objects import uuid7
 
 
 def test_user_requires_verified_phone_for_cod() -> None:

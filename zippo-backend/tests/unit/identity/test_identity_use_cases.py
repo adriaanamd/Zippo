@@ -5,12 +5,12 @@ from uuid import UUID
 
 import pytest
 
-from zippo.modules.identity.application.use_cases import IdentityService
-from zippo.modules.identity.domain.models import Address, PhoneVerification, Session, User
-from zippo.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenService
-from zippo.shared.domain.exceptions import ConflictError, UnauthorizedError, ValidationError
-from zippo.shared.infrastructure.in_memory_bus import InMemoryEventBus
-from zippo.shared.infrastructure.system_clock import FixedClock, Uuid7Generator
+from core_api.modules.identity.application.use_cases import IdentityService
+from core_api.modules.identity.domain.models import Address, PhoneVerification, Session, User
+from core_api.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenService
+from zippo_shared.domain.exceptions import ConflictError, UnauthorizedError, ValidationError
+from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
+from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 
 
 class _InMemoryUserRepo:
