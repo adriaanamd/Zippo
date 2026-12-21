@@ -5,10 +5,43 @@
 {$ZIPPO_API_DOMAIN} {
 	encode zstd gzip
 
-	reverse_proxy api:8000 {
-		health_uri /health
-		health_interval 15s
-		health_timeout 3s
-		flush_interval -1
+	# Block internal service-to-service endpoints from public traffic.
+	@internal path /internal /internal/*
+	respond @internal 403
+
+	# Dedicated health check endpoint for Mobility API.
+	handle /health/mobility {
+		rewrite * /health
+		reverse_proxy mobility-api:8002 {
+			flush_interval -1
+		}
+	}
+
+	# Mobility API routes (`intelligence` + `dispatch` bounded contexts).
+	@mobility_prefix path /v1/gift-requests /v1/recommendations/* /v1/delivery/quote /v1/zones /v1/rider/profile /v1/rider/shift /v1/rider/location /v1/rider/documents /v1/rider/documents/* /v1/uploads/rider-docs/* /v1/rider/dashboard /v1/rider/offers /v1/rider/offers/* /v1/rider/events
+	handle @mobility_prefix {
+		reverse_proxy mobility-api:8002 {
+			health_uri /health
+			health_interval 15s
+			health_timeout 3s
+			flush_interval -1
+		}
+	}
+
+	@mobility_claim path_regexp ^/v1/rider/jobs/[^/]+/claim$
+	handle @mobility_claim {
+		reverse_proxy mobility-api:8002 {
+			flush_interval -1
+		}
+	}
+
+	# Core API routes (`identity`, `catalog`, `orders`, `cash`, `admin`, `/health`).
+	handle {
+		reverse_proxy core-api:8001 {
+			health_uri /health
+			health_interval 15s
+			health_timeout 3s
+			flush_interval -1
+		}
 	}
 }
