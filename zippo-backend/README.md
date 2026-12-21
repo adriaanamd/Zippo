@@ -1,8 +1,15 @@
 # ZIPPO Backend
 
-FastAPI backend for **ZIPPO** (*Zip your pick. We make it quick.*), structured as a **Domain-Driven Hexagonal Modular Monolith** backed strictly by PostgreSQL (PRD v1.0).
+FastAPI backend for **ZIPPO** (*Zip your pick. We make it quick.*), physically split into **3 independent microservices** (`services/core-api`, `services/mobility-api`, `services/worker`) plus `packages/zippo-shared` and `database/` behind a **Caddy API gateway** — the legacy modular monolith has been removed.
 
-## Bounded Contexts (`src/zippo/modules/`)
+## Physical Service Layout
+
+- **`packages/zippo-shared/`**: shared config, JWT/RBAC auth, pure cross-service DTOs/enums, delivery fee math, typed `httpx` clients, and PostgreSQL transactional outbox (`worker.outbox_events`).
+- **`services/core-api/`** (`core_api.main:app`, port `8001`, schema `core`): `identity`, `catalog`, `orders`, `cash`, `admin`.
+- **`services/mobility-api/`** (`mobility_api.main:app`, port `8002`, schema `mobility`): `intelligence`, `dispatch`.
+- **`services/worker/`** (`python -m worker_service.main`, schema `worker`): `notifications`, `FOR UPDATE SKIP LOCKED` job queue, outbox relay, and HTTP sweep scheduler.
+- **`database/`**: PostgreSQL 17 (`pgvector` + `PostGIS`) Dockerfile, Alembic migrations (`0001`–`0007`), and idempotent `seed.py`.
+- **`gateway`** (`Caddy`): public API gateway on port `8000` (local) / `80` & `443` (Lightsail). Blocks `/internal/*` with HTTP `403`.
 
 - `identity`: Users, multi-role RBAC (`buyer`, `vendor_owner`, `vendor_staff`, `rider`, `ops_admin`, `super_admin`), Argon2id password/OTP hashing, rotating refresh tokens, saved pin-drop addresses.
 - `catalog`: Vendors, operating hours, onboarding documents, products with mandatory food allergen validation, 24-dim feature vectors, and `products.csv` bulk import.
@@ -16,14 +23,28 @@ FastAPI backend for **ZIPPO** (*Zip your pick. We make it quick.*), structured a
 - `notifications`: Transactional alerts, vendor escalation (`push -> sms -> ops_call`), opt-out consent checks, and Postgres `FOR UPDATE SKIP LOCKED` background job worker.
 - `admin`: Immutable actor + before/after audit log, config versioning, feature flags, North Star & vendor exposure Gini metrics, manual dispatch override, and onboarding approvals.
 
-## Local Development
+## Local Development (Docker 3-Service Stack + Auto-Seed)
+
+```bash
+cd zippo-backend
+docker compose up --build
+```
+
+- Gateway API: `http://localhost:8000` (`/health`, `/health/mobility`, `/v1/*`)
+- Core API (direct debug): `http://localhost:8001`
+- Mobility API (direct debug): `http://localhost:8002`
+- Automatic migration + idempotent seeding runs via the `migrate` init container (`ZIPPO_AUTO_SEED=true` by default; set `ZIPPO_AUTO_SEED=false` to skip).
+
+To install packages locally without Docker:
 
 ```bash
 cd zippo-backend
 python -m venv .venv
 # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-uvicorn zippo.main:app --reload
+pip install -e ./packages/zippo-shared -e ./services/core-api -e ./services/mobility-api -e ./services/worker
+pip install "alembic>=1.14.0" "aiosqlite>=0.20.0" "pytest>=8.3.0" "pytest-asyncio>=0.24.0" "PyYAML>=6.0.2" "ruff>=0.8.0"
+ruff check packages services database tests
+pytest -q
 ```
 
 Run tests and linter:
@@ -43,9 +64,9 @@ S3 uses the Standard class, blocks all public access, uses S3-managed encryption
 
 The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a restricted app key, CloudFormation manages the bucket, and AWS Budgets sends cost alerts. DNS remains with your domain provider; Caddy obtains HTTPS certificates through ACME.
 
-### Prepare the Lightsail VM
+### Prepare the Lightsail VM ($7/month IPv4 + 2 GB swap + S3 ON)
 
-1. Create a Linux VM in Singapore, attach a static IP, and point `api.<your-domain>` to it. Allow inbound TCP 80 and 443; restrict SSH to your own IP. Do not open ports 5432 or 8000.
+1. Create a Linux VM (1 GB RAM, 2 vCPU, 40 GB SSD, **$7/month** IPv4) in Singapore, attach a static IP, and point `api.<your-domain>` to it. Allow inbound TCP 80 and 443; restrict SSH to your own IP. Do not open ports 5432, 8000, 8001, or 8002.
 2. Create the S3 bucket from this repository or your admin computer, using an AWS identity allowed to deploy CloudFormation:
 
    ```bash
@@ -58,8 +79,13 @@ The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a
 
    `UploadExpiryDays=0` retains uploads; the default 180 deletes old synthetic demo files. The bucket stays private, has public access blocked, and uses S3-managed encryption.
 3. Create a dedicated IAM user for the application. Attach [s3-upload-policy.example.json](deploy/s3-upload-policy.example.json) after replacing the bucket name. It grants `GetObject` and `PutObject` under `zippo/*`, plus `ListBucket` limited to that prefix for migrations; do not use your AWS account credentials. Create an access key for that user. A Lightsail instance does not provide an EC2 instance profile for an Amazon S3 bucket; these keys are long-term secrets and should be kept private and rotated. [Lightsail IAM guidance](https://docs.aws.amazon.com/lightsail/latest/userguide/security_iam_service-with-iam.html), [S3 public access guidance](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html)
-4. Install Docker Engine and the Docker Compose plugin, then clone this repository onto the VM.
-5. From `zippo-backend/`, copy the [production environment template](deploy/production.env.example) to `.env.production`. Set the API domain and certificate email. Generate fresh secrets with `openssl rand -hex 32` and replace `POSTGRES_PASSWORD`, `ZIPPO_API_KEY`, and `ZIPPO_JWT_SECRET_KEY`. The database password is used in a connection URL, so keep it hexadecimal as shown by that command. Also set the S3 bucket name and access key values.
+4. Install Docker Engine and the Docker Compose plugin, clone this repository onto the VM, and configure the 2 GB swapfile:
+
+   ```bash
+   sudo ./deploy/setup-lightsail-swap.sh
+   ```
+
+5. From `zippo-backend/`, copy the [production environment template](deploy/production.env.example) to `.env.production`. Set the API domain and certificate email. Generate fresh secrets with `openssl rand -hex 32` and replace `POSTGRES_PASSWORD`, `ZIPPO_API_KEY`, `ZIPPO_JWT_SECRET_KEY`, and `ZIPPO_INTERNAL_SERVICE_KEY`. Keep `ZIPPO_S3_ENABLED=true` and fill in the S3 bucket name and access key values.
 6. Restrict the environment file and start the stack:
 
    ```bash
@@ -68,7 +94,7 @@ The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a
    ./deploy/check-production.sh
    ```
 
-   The rollout script validates the Compose configuration, builds the backend images, runs migrations before starting the API, and starts the services. `COMPOSE_PROFILES=worker` enables the worker by default. The HTTPS check waits for `https://<ZIPPO_API_DOMAIN>/health` to respond.
+   The rollout script validates the Compose configuration, builds the images, runs migrations via `migrate`, and starts `postgres`, `core-api`, `mobility-api`, `worker`, and `caddy`. The HTTPS check verifies `/health`, `/health/mobility`, and confirms `/internal/v1/config/active` returns HTTP `403`.
 
 To disable S3 use for the app while preserving uploaded files, run `./deploy/migrate-s3-uploads-to-local.sh` while S3 is still enabled, then set `ZIPPO_S3_ENABLED=false` and redeploy. New uploads use the local persistent volume. An S3 bucket with retained objects continues to incur storage charges even after app requests stop.
 
@@ -78,7 +104,7 @@ After the stack is healthy, create the synthetic demo catalog and role accounts 
 
 ```bash
 docker compose --env-file .env.production -f deploy/compose.production.yml \
-  exec -T api python -m zippo.seed
+  run --rm migrate python seed.py
 ```
 
 The seed data uses public demo passwords and synthetic identities. Keep it disposable; never put real customer, vendor, rider, address, order, payment, SMS, or email data in this showcase.
