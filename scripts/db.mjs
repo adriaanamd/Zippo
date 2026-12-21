@@ -191,7 +191,10 @@ function runMigrations(env) {
 
   if (!process.argv.includes("--skip-migrate") && fs.existsSync(venvAlembic)) {
     console.log("[zippo-db] Running Alembic migrations...");
-    const mig = runSync(venvAlembic, ["upgrade", "head"], { cwd: backendDir, env });
+    const mig = runSync(venvAlembic, ["upgrade", "head"], {
+      cwd: path.join(backendDir, "database"),
+      env,
+    });
     if (mig.status !== 0) process.exit(mig.status ?? 1);
   }
 }
@@ -209,7 +212,10 @@ function runSeed(env) {
   }
 
   console.log("[zippo-db] Seeding database...");
-  const seed = runSync(venvPython, ["-m", "zippo.seed"], { cwd: backendDir, env });
+  const seed = runSync(venvPython, [path.join(backendDir, "database", "seed.py")], {
+    cwd: backendDir,
+    env,
+  });
   if (seed.status !== 0) process.exit(seed.status ?? 1);
 }
 
