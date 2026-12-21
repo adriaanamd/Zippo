@@ -3,16 +3,16 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.app import create_app
-from zippo.config import Settings
-from zippo.modules.admin.router import router as admin_router
-from zippo.modules.catalog.domain.models import Vendor
-from zippo.modules.catalog.infrastructure.repositories import SqlAlchemyVendorRepository
-from zippo.modules.identity.domain.models import User, UserRole
-from zippo.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo.modules.identity.infrastructure.security import JwtTokenService
-from zippo.shared.domain.value_objects import GeoPoint, uuid7
-from zippo.shared.infrastructure.database import Base
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
+from core_api.modules.admin.router import router as admin_router
+from core_api.modules.catalog.domain.models import Vendor
+from core_api.modules.catalog.infrastructure.repositories import SqlAlchemyVendorRepository
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import JwtTokenService
+from zippo_shared.domain.value_objects import GeoPoint, uuid7
+from zippo_shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio
