@@ -3,10 +3,10 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo.bootstrap.container import create_full_app
-from zippo.config import Settings
-from zippo.seed import seed_staging_data
-from zippo.shared.infrastructure.database import Base
+from tests.service_harness import create_microservice_test_gateway as create_full_app
+from zippo_shared.config import Settings
+from database.seed import seed_staging_data
+from zippo_shared.infrastructure.database import Base
 
 
 @pytest.mark.asyncio
