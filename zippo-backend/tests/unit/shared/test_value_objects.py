@@ -4,8 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from zippo.shared.domain.exceptions import BudgetViolationError, DomainError
-from zippo.shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
+from zippo_shared.domain.exceptions import BudgetViolationError, DomainError
+from zippo_shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
 
 
 def test_uuid7_version_and_monotonic_timestamp() -> None:

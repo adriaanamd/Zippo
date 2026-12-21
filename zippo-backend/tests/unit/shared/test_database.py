@@ -3,8 +3,8 @@
 import pytest
 from sqlalchemy import text
 
-from zippo.shared.domain.value_objects import uuid7
-from zippo.shared.infrastructure.database import (
+from zippo_shared.domain.value_objects import uuid7
+from zippo_shared.infrastructure.database import (
     SqlAlchemyUnitOfWork,
     apply_rls_context,
     build_engine,

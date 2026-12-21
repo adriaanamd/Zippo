@@ -4,10 +4,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from zippo.shared.application.events import DomainEvent
-from zippo.shared.application.pagination import Page, PageRequest
-from zippo.shared.infrastructure.in_memory_bus import InMemoryEventBus
-from zippo.shared.infrastructure.system_clock import FixedClock, SystemClock, Uuid7Generator
+from zippo_shared.application.events import DomainEvent
+from zippo_shared.application.pagination import Page, PageRequest
+from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
+from zippo_shared.infrastructure.system_clock import FixedClock, SystemClock, Uuid7Generator
 
 
 def test_pagination_calculations() -> None:
