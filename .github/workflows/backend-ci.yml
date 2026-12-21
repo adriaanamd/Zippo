@@ -20,11 +20,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Install dependencies
+      - name: Install microservice packages and dev dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ./packages/zippo-shared -e ./services/core-api -e ./services/mobility-api -e ./services/worker
+          pip install "alembic>=1.14.0" "aiosqlite>=0.20.0" "httpx>=0.28.0" "pytest>=8.3.0" "pytest-asyncio>=0.24.0" "PyYAML>=6.0.2" "ruff>=0.8.0"
       - name: Lint with ruff
-        run: ruff check src tests alembic
+        run: ruff check packages services database tests
       - name: Run unit, API, AWS infrastructure, invariant, and E2E test suites
         run: pytest -q
