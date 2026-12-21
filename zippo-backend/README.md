@@ -33,9 +33,9 @@ docker compose up --build
 - Gateway API: `http://localhost:8000` (`/health`, `/health/mobility`, `/v1/*`)
 - Core API (direct debug): `http://localhost:8001`
 - Mobility API (direct debug): `http://localhost:8002`
-- Automatic migration + idempotent seeding runs via the `migrate` init container (`ZIPPO_AUTO_SEED=true` by default; set `ZIPPO_AUTO_SEED=false` to skip).
+- Automatic migration, least-privilege role provisioning (`zippo_core`, `zippo_mobility`, `zippo_worker`), and idempotent seeding run via the `migrate` init container (`ZIPPO_AUTO_SEED=true` by default; set `ZIPPO_AUTO_SEED=false` to skip).
 
-To install packages locally without Docker:
+To install packages and run checks locally without Docker:
 
 ```bash
 cd zippo-backend
@@ -47,18 +47,11 @@ ruff check packages services database tests
 pytest -q
 ```
 
-Run tests and linter:
-
-```bash
-pytest -q
-ruff check src tests alembic
-```
-
 ## Portfolio Demo Deployment
 
-The deployment scaffold targets the low-cost portfolio setup in the [deployment plan](../zippo-docs/app-documentation/portfolio-deployment-plan.md): Vercel serves the Next.js app, one Lightsail VM runs FastAPI, the worker, PostgreSQL, and Caddy, and a private Amazon S3 bucket stores uploads. Use synthetic demo data only. This single VM has no high availability or managed database backups.
+The deployment scaffold targets the low-cost portfolio setup in the [deployment plan](../zippo-docs/app-documentation/portfolio-deployment-plan.md): Vercel serves the Next.js app, one Lightsail VM runs Caddy, `core-api`, `mobility-api`, `worker`, and PostgreSQL, and a private Amazon S3 bucket stores uploads. Use synthetic demo data only. This single VM has no high availability or managed database backups.
 
-The production stack is separate from `docker-compose.yml`, which remains for local development. It keeps PostgreSQL and FastAPI ports private to Docker and publishes only Caddy on ports 80 and 443. Caddy obtains and renews the API domain's HTTPS certificate automatically; DNS must point to the VM and inbound TCP ports 80/443 must be allowed.
+The production stack is separate from `docker-compose.yml`, which remains for local development. It keeps PostgreSQL, `core-api`, `mobility-api`, and `worker` private to Docker and publishes only Caddy on ports 80 and 443. Caddy obtains and renews the API domain's HTTPS certificate automatically; DNS must point to the VM and inbound TCP ports 80/443 must be allowed.
 
 S3 uses the Standard class, blocks all public access, uses S3-managed encryption, and expires demo uploads after 180 days by default. The [bucket template](deploy/s3-bucket.yml) lets you change or disable expiration. The backend handles uploads and reads through its API; the browser never receives AWS credentials. S3 charges depend on stored data, requests, and data transfer, so check the [current S3 pricing](https://aws.amazon.com/s3/pricing/) for your region and usage.
 
@@ -85,7 +78,7 @@ The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a
    sudo ./deploy/setup-lightsail-swap.sh
    ```
 
-5. From `zippo-backend/`, copy the [production environment template](deploy/production.env.example) to `.env.production`. Set the API domain and certificate email. Generate fresh secrets with `openssl rand -hex 32` and replace `POSTGRES_PASSWORD`, `ZIPPO_API_KEY`, `ZIPPO_JWT_SECRET_KEY`, and `ZIPPO_INTERNAL_SERVICE_KEY`. Keep `ZIPPO_S3_ENABLED=true` and fill in the S3 bucket name and access key values.
+5. From `zippo-backend/`, copy the [production environment template](deploy/production.env.example) to `.env.production`. Set the API domain and certificate email. Generate fresh secrets with `openssl rand -hex 32` and replace `POSTGRES_PASSWORD`, `CORE_DB_PASSWORD`, `MOBILITY_DB_PASSWORD`, `WORKER_DB_PASSWORD`, `ZIPPO_API_KEY`, `ZIPPO_JWT_SECRET_KEY`, and `ZIPPO_INTERNAL_SERVICE_KEY`. Keep `ZIPPO_S3_ENABLED=true` and fill in the S3 bucket name and access key values.
 6. Restrict the environment file and start the stack:
 
    ```bash
@@ -94,7 +87,7 @@ The AWS runtime resources are one Lightsail VM and one S3 bucket. IAM supplies a
    ./deploy/check-production.sh
    ```
 
-   The rollout script validates the Compose configuration, builds the images, runs migrations via `migrate`, and starts `postgres`, `core-api`, `mobility-api`, `worker`, and `caddy`. The HTTPS check verifies `/health`, `/health/mobility`, and confirms `/internal/v1/config/active` returns HTTP `403`.
+   The rollout script validates the Compose configuration, builds the images, runs migrations and least-privilege role provisioning via `migrate`, and starts `postgres`, `core-api`, `mobility-api`, `worker`, and `caddy`. The HTTPS check verifies `/health`, `/health/mobility`, and confirms `/internal/v1/config/active` returns HTTP `403`.
 
 To disable S3 use for the app while preserving uploaded files, run `./deploy/migrate-s3-uploads-to-local.sh` while S3 is still enabled, then set `ZIPPO_S3_ENABLED=false` and redeploy. New uploads use the local persistent volume. An S3 bucket with retained objects continues to incur storage charges even after app requests stop.
 
@@ -128,13 +121,13 @@ The tracking and rider event handlers currently emit one snapshot and close the 
 | --- | --- | --- |
 | S3 storage integration | Set `ZIPPO_S3_ENABLED=false`, then redeploy. To remove the bucket, empty it and update the CloudFormation stack with `EnableS3Bucket=false`. | Objects left in S3 keep accruing storage charges until expired or deleted. |
 | Worker | Stop it with `docker compose --env-file .env.production -f deploy/compose.production.yml stop worker`, remove `worker` from `COMPOSE_PROFILES`, then rerun `./deploy/deploy-production.sh`. Add the profile back to re-enable it. | The Lightsail VM keeps its normal charge; the worker has no separate AWS resource. |
-| API, PostgreSQL, or Caddy container | Run `docker compose --env-file .env.production -f deploy/compose.production.yml stop api` (or `postgres` / `caddy`); use `start` with that service name to re-enable it. | The Lightsail VM continues to incur its normal charge. Dependent app features will be unavailable. |
+| Service container | Run `docker compose --env-file .env.production -f deploy/compose.production.yml stop core-api` (or `mobility-api` / `postgres` / `caddy`); use `start` with that service name to re-enable it. | The Lightsail VM continues to incur its normal charge. Dependent app features will be unavailable. |
 | Lightsail stack | `docker compose --env-file .env.production -f deploy/compose.production.yml down` stops containers. Delete the Lightsail instance to stop its compute charge. | A retained S3 bucket and objects are independent and keep their own usage charges. |
 | IAM app access key | After turning off S3 integration, deactivate or delete the app user's access key in IAM. Create a new key and update `.env.production` to re-enable S3. | IAM users and keys have no recurring compute charge. |
 | CloudFormation stack | Turn off S3 integration, export any data you want to keep, and empty the bucket; then delete the stack or update it with `EnableS3Bucket=false`. | CloudFormation only manages the bucket; it is not a running server. |
 | Budget alerts | Disable or delete the budget in AWS Billing and Cost Management. | Budgets do not stop or delete running resources. |
 
-The API, Caddy, worker, and PostgreSQL containers share one Lightsail VM. They can be stopped individually with Docker Compose, but stopping a dependency makes the connected app features unavailable. Stopping containers does not stop Lightsail billing.
+The Caddy, `core-api`, `mobility-api`, `worker`, and PostgreSQL containers share one Lightsail VM. They can be stopped individually with Docker Compose, but stopping a dependency makes the connected app features unavailable. Stopping containers does not stop Lightsail billing.
 
 ### Update and inspect the demo
 
@@ -142,7 +135,7 @@ Pull the desired revision, then run `./deploy/deploy-production.sh` again from `
 
 ```bash
 docker compose --env-file .env.production -f deploy/compose.production.yml \
-  logs --tail=100 -f api worker postgres caddy
+  logs --tail=100 -f core-api mobility-api worker postgres caddy
 ```
 
 PostgreSQL, uploads, and Caddy certificates use named volumes. To stop the production stack while keeping those volumes, run:
