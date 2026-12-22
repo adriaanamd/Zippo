@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { AuthMode } from "@/types/auth";
-import type { Role } from "@/types/role";
 import { ApiClientError } from "@/lib/api/client";
 import { getAuthenticatedDestination } from "@/lib/auth/workspaces";
 import { useAuth } from "@/providers/AuthProvider";
@@ -18,12 +17,10 @@ import { CheckIcon } from "@/components/icons/CheckIcon";
 import { Brand } from "@/components/ui/Brand";
 import { AuthAside } from "@/components/auth/AuthAside";
 import { OtpVerificationView } from "@/components/auth/OtpVerificationView";
-import { DemoAccountSelector } from "@/components/auth/DemoAccountSelector";
 
 export function AuthFormPanel() {
   const router = useRouter();
-  const { signIn, registerBuyer, registerVendor, registerRider, demoLogin, requestPhoneOtp } =
-    useAuth();
+  const { signIn, registerBuyer, registerVendor, registerRider, requestPhoneOtp } = useAuth();
   const [mode, setMode] = useState<AuthMode>("signin");
   const [accountType, setAccountType] = useState<"buyer" | "vendor" | "rider">("buyer");
   const [fullName, setFullName] = useState("");
@@ -60,21 +57,6 @@ export function AuthFormPanel() {
         const requestedPath = new URLSearchParams(window.location.search).get("next");
         router.push(getAuthenticatedDestination(loggedUser.roles, requestedPath));
       }
-    } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemoSelect = async (href: string, role?: Role) => {
-    setLoading(true);
-    setError("");
-    try {
-      const loggedUser = role ? await demoLogin(role) : null;
-      router.push(
-        loggedUser ? getAuthenticatedDestination(loggedUser.roles, href) : href,
-      );
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : "Unable to reach ZIPPO API");
     } finally {
@@ -279,7 +261,6 @@ export function AuthFormPanel() {
                     : "Sign in"}
             </button>
           </form>
-          {mode !== "forgot" && <DemoAccountSelector onSelect={handleDemoSelect} />}
           <div className="mt-[22px] text-center text-[10px] text-muted [&_button]:border-0 [&_button]:bg-transparent [&_button]:px-[3px] [&_button]:py-0 [&_button]:font-bold [&_button]:text-burgundy">
             {mode === "signin" ? (
               <>
