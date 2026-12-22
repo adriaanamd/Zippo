@@ -30,7 +30,7 @@ export function AuthAside() {
         </div>
       </div>
       <small className="relative z-[1] text-[9px] tracking-[0.08em] text-[#e6bdc1]">
-        Olongapo City · Frontend demonstration
+        Olongapo City
       </small>
     </aside>
   );
