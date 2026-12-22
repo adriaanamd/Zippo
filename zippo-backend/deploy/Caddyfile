@@ -1,5 +1,6 @@
 {
 	email {$ZIPPO_ACME_EMAIL}
+	default_sni {$ZIPPO_API_DOMAIN}
 }
 
 {$ZIPPO_API_DOMAIN} {
@@ -13,7 +14,9 @@
 
 	# Block internal service-to-service endpoints from public traffic.
 	@internal path /internal /internal/*
-	respond @internal 403
+	handle @internal {
+		respond 403
+	}
 
 	# Dedicated health check endpoint for Mobility API.
 	handle /health/mobility {
