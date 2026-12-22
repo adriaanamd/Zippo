@@ -44,6 +44,7 @@ export function AdminNotificationsTab() {
     try {
       const res = await apiFetch<{
         recipient_count: number;
+        audience: string;
         status_counts: Record<string, number>;
       }>("/v1/admin/notifications", {
         method: "POST",
