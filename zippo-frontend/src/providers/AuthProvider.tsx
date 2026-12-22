@@ -18,7 +18,6 @@ type AuthContextValue = {
   registerBuyer: (fullName: string, email: string, password: string) => Promise<ApiUser>;
   registerVendor: (fullName: string, email: string, password: string) => Promise<ApiUser>;
   registerRider: (fullName: string, email: string, password: string) => Promise<ApiUser>;
-  demoLogin: (role: "buyer" | "vendor" | "rider" | "admin") => Promise<ApiUser>;
   requestPhoneOtp: (phone: string) => Promise<void>;
   verifyPhoneOtp: (code: string) => Promise<ApiUser>;
   signOut: () => void;
@@ -88,17 +87,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [persistAuth],
   );
 
-  const demoLogin = useCallback(
-    async (role: "buyer" | "vendor" | "rider" | "admin") => {
-      const data = await apiFetch<AuthPayload>("/v1/auth/demo-login", {
-        method: "POST",
-        body: JSON.stringify({ role }),
-      });
-      return persistAuth(data);
-    },
-    [persistAuth],
-  );
-
   const requestPhoneOtp = useCallback(async (phone: string) => {
     await apiFetch("/v1/me/phone/otp", {
       method: "POST",
@@ -132,7 +120,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         registerBuyer,
         registerVendor,
         registerRider,
-        demoLogin,
         requestPhoneOtp,
         verifyPhoneOtp,
         signOut,
