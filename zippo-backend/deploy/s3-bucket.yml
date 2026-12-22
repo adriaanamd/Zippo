@@ -49,8 +49,7 @@ Resources:
         - Rules:
             - Id: ExpirePortfolioUploads
               Status: Enabled
-              Filter:
-                Prefix: zippo/
+              Prefix: zippo/
               ExpirationInDays: !Ref UploadExpiryDays
         - !Ref AWS::NoValue
 
