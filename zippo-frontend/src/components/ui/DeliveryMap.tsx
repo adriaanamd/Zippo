@@ -149,7 +149,9 @@ export function DeliveryMap({
       setMapReady(true);
 
       resizeObserver = new ResizeObserver(() => {
-        map.invalidateSize({ animate: false });
+        if (!cancelled && mapRef.current) {
+          mapRef.current.invalidateSize({ animate: false });
+        }
       });
       resizeObserver.observe(containerRef.current);
     }
@@ -160,6 +162,7 @@ export function DeliveryMap({
       cancelled = true;
       resizeObserver?.disconnect();
       if (mapRef.current) {
+        mapRef.current.stop();
         mapRef.current.remove();
         mapRef.current = null;
         layerGroupRef.current = null;
@@ -254,13 +257,13 @@ export function DeliveryMap({
         new Map(boundsPoints.map(([lat, lng]) => [`${lat.toFixed(5)},${lng.toFixed(5)}`, [lat, lng] as [number, number]])).values(),
       );
       if (uniquePts.length === 1) {
-        map.setView(uniquePts[0], Math.max(zoom, 15), { animate: true });
+        map.setView(uniquePts[0], Math.max(zoom, 15), { animate: false });
       } else if (uniquePts.length > 1) {
         map.fitBounds(L.latLngBounds(uniquePts), {
           paddingTopLeft: [36, 36],
           paddingBottomRight: [36, bottomOverlay ? 88 : 36],
           maxZoom: 16,
-          animate: true,
+          animate: false,
         });
       } else {
         map.setView(center, zoom, { animate: false });

@@ -15,7 +15,7 @@ type PortalShellProps = {
 export function PortalShell({ portal, nav, navLabels, children, active, onNav }: PortalShellProps) {
   return (
     <div className="grid min-h-[calc(100vh-74px)] grid-cols-[220px_1fr] max-tablet:grid-cols-[72px_1fr] max-mobile:block">
-      <aside className="flex flex-col border-r border-line bg-white px-3.5 pb-5 pt-[26px] max-tablet:px-2.5 max-tablet:py-5 max-mobile:fixed max-mobile:inset-x-0 max-mobile:bottom-0 max-mobile:z-20 max-mobile:h-[66px] max-mobile:border-0 max-mobile:border-t max-mobile:border-line max-mobile:bg-white max-mobile:p-1.5">
+      <aside className="flex flex-col border-r border-line bg-white px-3.5 pb-5 pt-[26px] max-tablet:px-2.5 max-tablet:py-5 max-mobile:fixed max-mobile:inset-x-0 max-mobile:bottom-0 max-mobile:z-[1000] max-mobile:h-[66px] max-mobile:border-0 max-mobile:border-t max-mobile:border-line max-mobile:bg-white max-mobile:p-1.5">
         <div className="mb-3.5 flex flex-col border-b border-[#f0eceb] px-3 pb-6 max-tablet:hidden">
           <span className="text-[14px] font-extrabold text-burgundy">{portal}</span>
           <small className="mt-[3px] text-[9px] text-muted">Workspace</small>
@@ -52,7 +52,7 @@ export function PortalShell({ portal, nav, navLabels, children, active, onNav }:
           <span className="mt-1 leading-[1.4] text-muted">Connected to ZIPPO API · PostgreSQL</span>
         </div>
       </aside>
-      <div className="min-w-0 px-[clamp(24px,4vw,55px)] pb-20 pt-[38px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-7">
+      <div className="relative z-0 isolate min-w-0 px-[clamp(24px,4vw,55px)] pb-20 pt-[38px] max-mobile:px-[15px] max-mobile:pb-[90px] max-mobile:pt-7">
         {children}
       </div>
     </div>
