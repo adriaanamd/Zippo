@@ -9,11 +9,11 @@ from logging.config import fileConfig
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
-from alembic import context
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
+from alembic import context
 from zippo_shared.config import get_settings
 from zippo_shared.infrastructure import outbox as _outbox_models  # noqa: F401
 from zippo_shared.infrastructure.database import Base

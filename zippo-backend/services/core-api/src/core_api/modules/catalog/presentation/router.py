@@ -25,7 +25,6 @@ from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyVendorMemberRepository,
     SqlAlchemyVendorRepository,
 )
-from zippo_shared.domain.enums import UserRole
 from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from zippo_shared.auth import (
     AuthPrincipal,
@@ -33,6 +32,7 @@ from zippo_shared.auth import (
     get_event_bus,
     require_roles,
 )
+from zippo_shared.domain.enums import UserRole
 from zippo_shared.domain.exceptions import ConflictError, NotFoundError
 from zippo_shared.domain.value_objects import GeoPoint, uuid7
 from zippo_shared.infrastructure.system_clock import SystemClock, Uuid7Generator

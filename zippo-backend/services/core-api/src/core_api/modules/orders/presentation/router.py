@@ -13,6 +13,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core_api.mobility_adapter import (
+    HttpDeliveryAssignmentRepository,
+    HttpRiderRepository,
+    get_mobility_client,
+    zone_from_json,
+)
 from core_api.modules.admin.infrastructure import load_active_config_payload
 from core_api.modules.cash.infrastructure.models import CodCollectionORM
 from core_api.modules.cash.presentation.router import get_cash_service
@@ -21,32 +27,8 @@ from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
-from zippo_shared.domain.pricing import calculate_delivery_fee_centavos
-from core_api.mobility_adapter import (
-    HttpDeliveryAssignmentRepository,
-    HttpRiderRepository,
-    get_mobility_client,
-    zone_from_json,
-)
-from zippo_shared.clients import MobilityHttpClient
-from zippo_shared.domain.enums import UserRole
 from core_api.modules.identity.infrastructure.models import UserORM
 from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from zippo_shared.auth import (
-    AuthPrincipal,
-    get_current_principal,
-    get_db_session,
-    get_event_bus,
-    require_roles,
-)
-from zippo_shared.infrastructure.messaging import NotificationEnqueueClient as NotificationService
-from zippo_shared.domain.enums import NotificationChannel
-from zippo_shared.infrastructure.messaging import (
-    NotificationORM,
-    PostgresJobQueueAdapter,
-    SqlAlchemyNotificationRepository,
-    StubNotificationSender,
-)
 from core_api.modules.orders.application.use_cases import (
     OrderService,
     ReadyOrderDispatcher,
@@ -58,8 +40,25 @@ from core_api.modules.orders.infrastructure.repositories import (
     SqlAlchemyDeliveryProofRepository,
     SqlAlchemyOrderRepository,
 )
+from zippo_shared.auth import (
+    AuthPrincipal,
+    get_current_principal,
+    get_db_session,
+    get_event_bus,
+    require_roles,
+)
+from zippo_shared.clients import MobilityHttpClient
+from zippo_shared.domain.enums import NotificationChannel, UserRole
 from zippo_shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
+from zippo_shared.domain.pricing import calculate_delivery_fee_centavos
 from zippo_shared.domain.value_objects import GeoPoint
+from zippo_shared.infrastructure.messaging import NotificationEnqueueClient as NotificationService
+from zippo_shared.infrastructure.messaging import (
+    NotificationORM,
+    PostgresJobQueueAdapter,
+    SqlAlchemyNotificationRepository,
+    StubNotificationSender,
+)
 from zippo_shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo_shared.infrastructure.uploads import (
     PROOF_IMAGE_TYPES,

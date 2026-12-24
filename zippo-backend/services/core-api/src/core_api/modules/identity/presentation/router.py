@@ -11,16 +11,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core_api.modules.identity.application.use_cases import AuthTokens, IdentityService
-from zippo_shared.domain.enums import UserRole
 from core_api.modules.identity.presentation.dependencies import get_identity_service
 from zippo_shared.auth import (
     AuthPrincipal,
     get_current_principal,
     get_db_session,
 )
-from zippo_shared.infrastructure.messaging import ConsentORM
+from zippo_shared.domain.enums import UserRole
 from zippo_shared.domain.exceptions import NotFoundError, UnauthorizedError
 from zippo_shared.domain.value_objects import uuid7
+from zippo_shared.infrastructure.messaging import ConsentORM
 
 router = APIRouter(prefix="/v1", tags=["identity"])
 

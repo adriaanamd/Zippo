@@ -13,6 +13,11 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from core_api.mobility_adapter import (
+    HttpDispatchAdapter,
+    HttpRiderRepository,
+    get_mobility_client,
+)
 from core_api.modules.admin.application import AdminService
 from core_api.modules.admin.infrastructure import (
     SqlAlchemyAuditLogRepository,
@@ -43,32 +48,26 @@ from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyVendorDocumentRepository,
     SqlAlchemyVendorRepository,
 )
-from core_api.mobility_adapter import (
-    HttpDispatchAdapter,
-    HttpRiderRepository,
-    get_mobility_client,
-)
-from zippo_shared.domain.enums import UserRole
 from core_api.modules.identity.infrastructure.models import UserORM, UserRoleORM
+from core_api.modules.orders.domain.state_machine import OrderStatus
+from core_api.modules.orders.infrastructure.models import OrderEventORM, OrderORM
+from core_api.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
 from zippo_shared.auth import (
     AuthPrincipal,
     get_db_session,
     require_roles,
 )
 from zippo_shared.clients import MobilityHttpClient
+from zippo_shared.domain.enums import NotificationChannel, NotificationStatus, UserRole
+from zippo_shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
+from zippo_shared.domain.value_objects import Money, uuid7
 from zippo_shared.infrastructure.messaging import NotificationEnqueueClient as NotificationService
-from zippo_shared.domain.enums import NotificationChannel, NotificationStatus
 from zippo_shared.infrastructure.messaging import (
     NotificationORM,
     PostgresJobQueueAdapter,
     SqlAlchemyNotificationRepository,
     StubNotificationSender,
 )
-from core_api.modules.orders.domain.state_machine import OrderStatus
-from core_api.modules.orders.infrastructure.models import OrderEventORM, OrderORM
-from core_api.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
-from zippo_shared.domain.exceptions import ForbiddenError, NotFoundError, ValidationError
-from zippo_shared.domain.value_objects import Money, uuid7
 from zippo_shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
@@ -1051,7 +1050,8 @@ async def get_admin_cash_board(
     remittances = await SqlAlchemyCashRemittanceRepository(session).list_all()
     entries = await SqlAlchemyLedgerRepository(session).list_recent(limit=50)
     riders = {
-        r.id: r.full_name for r in await HttpRiderRepository(get_mobility_client(request)).list_all()
+        r.id: r.full_name
+        for r in await HttpRiderRepository(get_mobility_client(request)).list_all()
     }
     orders = {
         o.id: o.order_code for o in (await session.execute(select(OrderORM))).scalars().all()

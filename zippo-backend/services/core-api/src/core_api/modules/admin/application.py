@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
 
+from core_api.mobility_adapter import HttpDispatchAdapter
 from core_api.modules.admin.domain import (
     AuditLogEntry,
     AuditLogRepository,
@@ -22,10 +23,11 @@ from core_api.modules.catalog.domain.ports import (
     VendorDocumentRepository,
     VendorRepository,
 )
-from core_api.mobility_adapter import HttpDispatchAdapter
-from typing import Protocol
-
+from core_api.modules.orders.domain.ports import OrderRepository
+from core_api.modules.orders.domain.state_machine import OrderStatus
+from zippo_shared.application.ports import Clock, IdGenerator
 from zippo_shared.domain.contracts import RiderSummaryDTO
+from zippo_shared.domain.exceptions import ConflictError, NotFoundError, ValidationError
 
 
 class RiderRepository(Protocol):
@@ -36,10 +38,6 @@ class RiderRepository(Protocol):
 
 DispatchService = HttpDispatchAdapter
 Rider = RiderSummaryDTO
-from core_api.modules.orders.domain.ports import OrderRepository
-from core_api.modules.orders.domain.state_machine import OrderStatus
-from zippo_shared.application.ports import Clock, IdGenerator
-from zippo_shared.domain.exceptions import ConflictError, NotFoundError, ValidationError
 
 
 class AdminService:

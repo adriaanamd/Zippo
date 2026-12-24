@@ -8,7 +8,6 @@ from datetime import UTC, datetime, time
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from zippo_shared.config import get_settings
 from core_api.modules.admin.domain import ConfigVersion, FeatureFlag
 from core_api.modules.admin.infrastructure import (
     SqlAlchemyConfigVersionRepository,
@@ -27,15 +26,16 @@ from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyVendorMemberRepository,
     SqlAlchemyVendorRepository,
 )
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import Argon2PasswordHasher
 from mobility_api.modules.dispatch.domain.models import Rider, RiderShift, ServiceZone, ShiftStatus
 from mobility_api.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyRiderRepository,
     SqlAlchemyRiderShiftRepository,
     SqlAlchemyServiceZoneRepository,
 )
-from core_api.modules.identity.domain.models import User, UserRole
-from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from core_api.modules.identity.infrastructure.security import Argon2PasswordHasher
+from zippo_shared.config import get_settings
 from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
 from zippo_shared.infrastructure.database import build_engine, build_session_factory
 

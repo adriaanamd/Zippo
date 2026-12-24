@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Protocol
 from uuid import UUID
 
 from core_api.modules.cash.domain.models import (
@@ -22,12 +23,19 @@ from core_api.modules.cash.domain.ports import (
     RiderCashBalanceRepository,
     VendorPayoutRepository,
 )
-from typing import Protocol
-
 from core_api.modules.orders.domain.models import OrderEvent, PayerMode
 from core_api.modules.orders.domain.ports import OrderRepository
 from core_api.modules.orders.domain.state_machine import OrderStatus
+from zippo_shared.application.events import DomainEvent
+from zippo_shared.application.ports import Clock, EventPublisher, IdGenerator
 from zippo_shared.domain.contracts import DeliveryAssignmentDTO, RiderSummaryDTO
+from zippo_shared.domain.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+)
+from zippo_shared.domain.value_objects import Money, uuid7
 
 
 class RiderRepository(Protocol):
@@ -40,15 +48,6 @@ class DeliveryAssignmentRepository(Protocol):
     async def get_active_for_order(self, order_id: UUID) -> DeliveryAssignmentDTO | None: ...
 
     async def save(self, assignment: DeliveryAssignmentDTO) -> None: ...
-from zippo_shared.application.events import DomainEvent
-from zippo_shared.application.ports import Clock, EventPublisher, IdGenerator
-from zippo_shared.domain.exceptions import (
-    ConflictError,
-    ForbiddenError,
-    NotFoundError,
-    ValidationError,
-)
-from zippo_shared.domain.value_objects import Money, uuid7
 
 
 class CashService:

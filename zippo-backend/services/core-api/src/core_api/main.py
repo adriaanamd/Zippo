@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core_api.internal_router import router as internal_router
+from core_api.mobility_adapter import HttpDeliveryAssignmentRepository, HttpRiderRepository
 from core_api.modules.admin.router import router as admin_router
 from core_api.modules.cash.application.use_cases import CashService
 from core_api.modules.cash.infrastructure.models import RiderCashBalanceORM
@@ -30,7 +31,6 @@ from core_api.modules.orders.domain.state_machine import OrderStatus
 from core_api.modules.orders.infrastructure.models import OrderEventORM, OrderORM
 from core_api.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
 from core_api.modules.orders.presentation.router import router as orders_router
-from core_api.mobility_adapter import HttpDeliveryAssignmentRepository, HttpRiderRepository
 from zippo_shared import CORE_SCHEMA, CORE_SERVICE_NAME, WORKER_SCHEMA
 from zippo_shared.bootstrap.app import create_app
 from zippo_shared.clients import InternalServiceError, MobilityHttpClient
