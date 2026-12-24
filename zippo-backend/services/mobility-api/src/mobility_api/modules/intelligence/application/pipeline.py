@@ -8,15 +8,6 @@ from datetime import datetime
 from typing import Protocol
 from uuid import UUID
 
-from zippo_shared.domain.contracts import CatalogProductDTO, CatalogVendorDTO
-
-
-class ProductRepository(Protocol):
-    async def list_active(self) -> list[CatalogProductDTO]: ...
-
-
-class VendorRepository(Protocol):
-    async def list_approved(self) -> list[CatalogVendorDTO]: ...
 from mobility_api.modules.intelligence.domain.m1_filter import (
     GiftFilterQuery,
     GiftIntelligenceFilter,
@@ -36,7 +27,24 @@ from mobility_api.modules.intelligence.domain.m3_optimizer import (
     TravelTimeProvider,
 )
 from zippo_shared.application.ports import Clock, IdGenerator
+from zippo_shared.domain.contracts import CatalogProductDTO, CatalogVendorDTO
 from zippo_shared.domain.value_objects import GeoPoint, Money
+
+
+class ProductRepository(Protocol):
+    async def list_active(self) -> list[CatalogProductDTO]: ...
+
+    async def list_active_within_budget(
+        self, *, budget_max_centavos: int
+    ) -> list[CatalogProductDTO]: ...
+
+    async def increment_impressions(self, product_ids: list[UUID]) -> None: ...
+
+
+class VendorRepository(Protocol):
+    async def list_approved(self) -> list[CatalogVendorDTO]: ...
+
+    async def list_all(self) -> list[CatalogVendorDTO]: ...
 
 
 @dataclass(frozen=True, slots=True)

@@ -14,7 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from mobility_api.core_adapter import get_core_client
-from zippo_shared.clients import CoreHttpClient
 from mobility_api.modules.dispatch.application.use_cases import DispatchService
 from mobility_api.modules.dispatch.domain.models import AssignmentStatus
 from mobility_api.modules.dispatch.infrastructure.models import DeliveryAssignmentORM
@@ -27,17 +26,16 @@ from mobility_api.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyRiderShiftRepository,
     SqlAlchemyServiceZoneRepository,
 )
-from zippo_shared.domain.enums import UserRole
+from mobility_api.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
 from zippo_shared.auth import (
     AuthPrincipal,
     get_db_session,
     get_event_bus,
     require_roles,
 )
-from mobility_api.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
-from zippo_shared.domain.enums import OrderStatus
+from zippo_shared.clients import CoreHttpClient
+from zippo_shared.domain.enums import OrderStatus, UserRole
 from zippo_shared.domain.exceptions import ConflictError, ForbiddenError, NotFoundError
-from zippo_shared.domain.value_objects import uuid7
 from zippo_shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 from zippo_shared.infrastructure.uploads import (
     DOCUMENT_TYPES,
@@ -548,8 +546,8 @@ async def get_rider_dashboard(
         "active_assignments": active_payload,
         "available_orders": [
             {
-                "order_id": str(o.id),
-                **_order_summary(o.id),
+                "order_id": str(o["id"]),
+                **_order_summary(UUID(str(o["id"]))),
             }
             for o in available_orders
         ],

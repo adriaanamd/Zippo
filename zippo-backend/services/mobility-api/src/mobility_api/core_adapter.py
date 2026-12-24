@@ -90,6 +90,9 @@ class HttpVendorRepository:
     async def list_approved(self) -> list[CatalogVendorDTO]:
         return [_parse_vendor(v) for v in await self._client.list_approved_vendors()]
 
+    async def list_all(self) -> list[CatalogVendorDTO]:
+        return await self.list_approved()
+
 
 class HttpProductRepository:
     """Read-only ProductRepository adapter backed by core-api internal HTTP."""
@@ -99,3 +102,12 @@ class HttpProductRepository:
 
     async def list_active(self) -> list[CatalogProductDTO]:
         return [_parse_product(p) for p in await self._client.list_active_products()]
+
+    async def list_active_within_budget(
+        self, *, budget_max_centavos: int
+    ) -> list[CatalogProductDTO]:
+        products = await self.list_active()
+        return [p for p in products if p.price.centavos <= budget_max_centavos]
+
+    async def increment_impressions(self, product_ids: list[UUID]) -> None:
+        await self._client.increment_product_impressions(product_ids)
