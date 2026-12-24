@@ -1,0 +1,130 @@
+name: CD Pipeline
+
+on:
+  workflow_run:
+    workflows: ["Backend CI", "Frontend CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which stack to deploy
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - backend
+          - frontend
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-backend:
+    name: Deploy backend to Lightsail
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+        (inputs.target == 'all' || inputs.target == 'backend')) ||
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name == 'Backend CI' &&
+        github.event.workflow_run.conclusion == 'success')
+    environment: production
+    steps:
+      - name: Check Lightsail deployment secrets
+        id: check
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+        run: |
+          if [[ -n "$LIGHTSAIL_HOST" && -n "$LIGHTSAIL_USER" && -n "$LIGHTSAIL_SSH_KEY" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Backend CD skipped (secrets not configured)"
+              echo ""
+              echo "Configure these GitHub repository/environment secrets to enable automatic Lightsail deploys:"
+              echo "- \`LIGHTSAIL_HOST\`"
+              echo "- \`LIGHTSAIL_USER\`"
+              echo "- \`LIGHTSAIL_SSH_KEY\`"
+              echo "- Optional: \`LIGHTSAIL_APP_DIR\` (defaults to \`~/Zippo\`)"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Deploy and run HTTPS health checks over SSH
+        if: steps.check.outputs.configured == 'true'
+        env:
+          LIGHTSAIL_HOST: ${{ secrets.LIGHTSAIL_HOST }}
+          LIGHTSAIL_USER: ${{ secrets.LIGHTSAIL_USER }}
+          LIGHTSAIL_SSH_KEY: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          LIGHTSAIL_APP_DIR: ${{ secrets.LIGHTSAIL_APP_DIR || '~/Zippo' }}
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$LIGHTSAIL_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -H "$LIGHTSAIL_HOST" >> ~/.ssh/known_hosts
+          ssh -i ~/.ssh/id_deploy "${LIGHTSAIL_USER}@${LIGHTSAIL_HOST}" \
+            "set -Eeuo pipefail; cd ${LIGHTSAIL_APP_DIR}; git fetch origin main; git checkout --detach ${TARGET_SHA}; cd zippo-backend; ./deploy/deploy-production.sh; ./deploy/check-production.sh"
+          rm -f ~/.ssh/id_deploy
+
+  deploy-frontend:
+    name: Deploy frontend to Vercel
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+        (inputs.target == 'all' || inputs.target == 'frontend')) ||
+      (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name == 'Frontend CI' &&
+        github.event.workflow_run.conclusion == 'success')
+    environment: production
+    defaults:
+      run:
+        working-directory: zippo-frontend
+    steps:
+      - name: Check Vercel deployment secrets
+        id: check
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [[ -n "$VERCEL_TOKEN" && -n "$VERCEL_ORG_ID" && -n "$VERCEL_PROJECT_ID" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Frontend CD skipped (secrets not configured)"
+              echo ""
+              echo "If you want GitHub Actions (instead of Vercel's Git integration) to deploy the frontend, configure:"
+              echo "- \`VERCEL_TOKEN\`"
+              echo "- \`VERCEL_ORG_ID\`"
+              echo "- \`VERCEL_PROJECT_ID\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: zippo-frontend/package-lock.json
+      - name: Build and deploy prebuilt production bundle to Vercel
+        if: steps.check.outputs.configured == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
