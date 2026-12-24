@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
-from httpx import ASGITransport
+from httpx import ASGITransport, AsyncBaseTransport
 
 from core_api.main import create_core_app
 from mobility_api.main import create_mobility_app
@@ -20,7 +20,7 @@ def create_microservice_test_gateway(settings: Settings) -> FastAPI:
     core_holder: dict[str, FastAPI] = {}
     mobility_holder: dict[str, FastAPI] = {}
 
-    class _LazyTransport:
+    class _LazyTransport(AsyncBaseTransport):
         def __init__(self, target_holder: dict[str, FastAPI]) -> None:
             self._holder = target_holder
 
@@ -52,6 +52,11 @@ def create_microservice_test_gateway(settings: Settings) -> FastAPI:
     # Expose combined route table strictly for single-client pytest convenience.
     gateway = FastAPI(title="ZIPPO Test Gateway")
     gateway.state = core_app.state
+    gateway.state.core_client = core_client
+    gateway.state.mobility_client = mobility_client
+    for attr in ("rider_provider_factory", "zone_checker_factory", "travel_times"):
+        if hasattr(mobility_app.state, attr):
+            setattr(gateway.state, attr, getattr(mobility_app.state, attr))
     gateway.user_middleware = list(core_app.user_middleware)
     gateway.exception_handlers = dict(core_app.exception_handlers)
     for route in [*core_app.routes, *mobility_app.routes]:
