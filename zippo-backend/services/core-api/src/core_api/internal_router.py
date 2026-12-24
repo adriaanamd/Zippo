@@ -190,6 +190,16 @@ async def list_approved_vendors(
     return {"vendors": [_serialize_vendor(v) for v in vendors]}
 
 
+@router.post("/catalog/products/impressions")
+async def increment_product_impressions(
+    body: IdListBody,
+    session: AsyncSession = Depends(_internal_session),
+) -> dict[str, Any]:
+    if body.ids:
+        await SqlAlchemyProductRepository(session).increment_impressions(body.ids)
+    return {"incremented": len(body.ids)}
+
+
 @router.post("/catalog/products/batch")
 async def batch_products(
     body: IdListBody,

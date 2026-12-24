@@ -51,6 +51,13 @@ class SqlAlchemyVendorRepository:
         rows = (await self._session.execute(select(VendorORM))).scalars().all()
         return [self._to_domain(r) for r in rows]
 
+    async def list_approved(self) -> list[Vendor]:
+        stmt = select(VendorORM).where(
+            VendorORM.approval_status == VendorApprovalStatus.APPROVED.value
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [self._to_domain(r) for r in rows]
+
     async def save(self, vendor: Vendor) -> None:
         row = await self._session.get(VendorORM, vendor.id)
         now = datetime.now(UTC)
@@ -249,6 +256,14 @@ class SqlAlchemyProductRepository:
 
     async def list_by_vendor(self, vendor_id: UUID) -> list[Product]:
         stmt = select(ProductORM).where(ProductORM.vendor_id == vendor_id)
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [self._to_domain(r) for r in rows]
+
+    async def list_active(self) -> list[Product]:
+        stmt = select(ProductORM).where(
+            ProductORM.is_active.is_(True),
+            ProductORM.stock_qty > 0,
+        )
         rows = (await self._session.execute(stmt)).scalars().all()
         return [self._to_domain(r) for r in rows]
 
