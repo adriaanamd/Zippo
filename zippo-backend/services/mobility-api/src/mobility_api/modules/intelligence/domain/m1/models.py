@@ -5,10 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from zippo_shared.domain.contracts import (
-    CatalogProductDTO as Product,
-    CatalogVendorDTO as Vendor,
-)
+from zippo_shared.domain.contracts import CatalogProductDTO as Product
+from zippo_shared.domain.contracts import CatalogVendorDTO as Vendor
 from zippo_shared.domain.enums import ProductTier
 from zippo_shared.domain.value_objects import Money
 

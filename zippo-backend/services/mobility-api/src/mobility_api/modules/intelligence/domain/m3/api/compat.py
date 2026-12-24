@@ -6,8 +6,6 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.models import (
     CandidateRider,
     RouteSchedule,
@@ -43,6 +41,7 @@ from mobility_api.modules.intelligence.domain.m3.vrptw.step_expansion import bui
 from mobility_api.modules.intelligence.domain.m3.vrptw.stop_builders import (
     batch_item_from_order_dict,
 )
+from zippo_shared.domain.value_objects import GeoPoint
 
 
 def candidate_from_rider_dict(rider: Rider) -> CandidateRider:

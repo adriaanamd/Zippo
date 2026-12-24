@@ -7,8 +7,6 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.models import DeliveryQuoteRequest, RouteStop
 from mobility_api.modules.intelligence.domain.m3.routing.constants import (
     DEFAULT_PICKUP_SERVICE_MINUTES,
@@ -27,6 +25,7 @@ from mobility_api.modules.intelligence.domain.m3.scoring.heuristics import (
     order_points,
     urgency_penalty_values,
 )
+from zippo_shared.domain.value_objects import GeoPoint
 
 
 @dataclass(frozen=True, slots=True)

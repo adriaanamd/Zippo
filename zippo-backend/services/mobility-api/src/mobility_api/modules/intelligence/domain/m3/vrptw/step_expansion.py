@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.models import PlannedRouteStep, RouteSchedule
 from mobility_api.modules.intelligence.domain.m3.routing.astar import astar_path, path_distance_km
 from mobility_api.modules.intelligence.domain.m3.routing.geo import haversine_km
+from zippo_shared.domain.value_objects import GeoPoint
 
 
 def build_astar_route_steps(

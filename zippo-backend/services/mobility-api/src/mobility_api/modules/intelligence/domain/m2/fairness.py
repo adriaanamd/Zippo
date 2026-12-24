@@ -7,10 +7,7 @@ from mobility_api.modules.intelligence.domain.m2.models import M2Recommendation
 
 def compute_exposure_boost(*, impression_count: int, max_impressions: int) -> float:
     """Bounded boost up to +0.15 for under-exposed items and vendors."""
-    if max_impressions > 0:
-        deficit_ratio = 1.0 - (impression_count / max_impressions)
-    else:
-        deficit_ratio = 0.5
+    deficit_ratio = 1.0 - (impression_count / max_impressions) if max_impressions > 0 else 0.5
     return round(0.15 * max(0.0, min(1.0, deficit_ratio)), 6)
 
 

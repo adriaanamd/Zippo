@@ -4,12 +4,6 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from zippo_shared.domain.contracts import (
-    CatalogProductDTO as Product,
-    CatalogVendorDTO as Vendor,
-)
-from zippo_shared.domain.exceptions import BudgetViolationError
-
 from mobility_api.modules.intelligence.domain.m1.constraints import (
     apply_soft_relaxation,
     filter_hard_constraints,
@@ -27,6 +21,9 @@ from mobility_api.modules.intelligence.domain.m1.scoring import (
     build_explanation,
     compute_score_breakdown,
 )
+from zippo_shared.domain.contracts import CatalogProductDTO as Product
+from zippo_shared.domain.contracts import CatalogVendorDTO as Vendor
+from zippo_shared.domain.exceptions import BudgetViolationError
 
 
 class GiftIntelligenceFilter:

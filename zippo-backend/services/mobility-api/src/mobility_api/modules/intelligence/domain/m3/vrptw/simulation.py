@@ -7,8 +7,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.models import (
     CandidateRider,
     RouteSchedule,
@@ -17,6 +15,7 @@ from mobility_api.modules.intelligence.domain.m3.models import (
 )
 from mobility_api.modules.intelligence.domain.m3.routing.constants import DEFAULT_WAIT_WEIGHT
 from mobility_api.modules.intelligence.domain.m3.routing.geo import LegFn
+from zippo_shared.domain.value_objects import GeoPoint
 
 
 @dataclass(frozen=True, slots=True)

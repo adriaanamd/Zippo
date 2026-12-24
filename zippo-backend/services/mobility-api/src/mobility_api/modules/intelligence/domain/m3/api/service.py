@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.models import (
     BatchOptimizationResult,
     BatchRiderRoute,
@@ -34,6 +32,7 @@ from mobility_api.modules.intelligence.domain.m3.vrptw.stop_builders import (
     BatchOrderItem,
     stops_from_quote_request,
 )
+from zippo_shared.domain.value_objects import GeoPoint
 
 
 class DeliveryOptimizer:

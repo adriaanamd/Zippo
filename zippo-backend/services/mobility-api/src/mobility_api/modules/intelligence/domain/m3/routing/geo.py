@@ -6,9 +6,8 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.routing.constants import EARTH_RADIUS_KM
+from zippo_shared.domain.value_objects import GeoPoint
 
 Point = tuple[float, float]
 Order = dict[str, Any]

@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.routing.astar import astar_path, path_distance_km
 from mobility_api.modules.intelligence.domain.m3.routing.constants import (
     DEFAULT_SPEED_KMPH,
     DEFAULT_TRAFFIC_MULTIPLIER,
 )
 from mobility_api.modules.intelligence.domain.m3.scoring.heuristics import estimate_minutes
+from zippo_shared.domain.value_objects import GeoPoint
 
 
 class TravelTimeProvider(Protocol):

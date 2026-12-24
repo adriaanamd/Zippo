@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-from zippo_shared.domain.contracts import (
-    CatalogProductDTO as Product,
-    CatalogVendorDTO as Vendor,
-)
-from zippo_shared.domain.enums import ProductTier
-
 from mobility_api.modules.intelligence.domain.m1.models import (
     GiftFilterQuery,
     M1ScoreBreakdown,
     M1Weights,
 )
+from zippo_shared.domain.contracts import CatalogProductDTO as Product
+from zippo_shared.domain.contracts import CatalogVendorDTO as Vendor
+from zippo_shared.domain.enums import ProductTier
 
 
 def infer_tier(query: GiftFilterQuery) -> ProductTier:

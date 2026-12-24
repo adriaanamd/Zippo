@@ -7,12 +7,11 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from zippo_shared.domain.value_objects import GeoPoint
-
 from mobility_api.modules.intelligence.domain.m3.routing.constants import (
     DEFAULT_SERVICE_MINUTES,
     DEFAULT_SPEED_KMPH,
 )
+from zippo_shared.domain.value_objects import GeoPoint
 
 
 @dataclass(frozen=True, slots=True)

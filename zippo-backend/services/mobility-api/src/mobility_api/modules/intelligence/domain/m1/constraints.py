@@ -14,12 +14,9 @@ from datetime import datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from zippo_shared.domain.contracts import (
-    CatalogProductDTO as Product,
-    CatalogVendorDTO as Vendor,
-)
-
 from mobility_api.modules.intelligence.domain.m1.models import GiftFilterQuery
+from zippo_shared.domain.contracts import CatalogProductDTO as Product
+from zippo_shared.domain.contracts import CatalogVendorDTO as Vendor
 
 
 def to_manila_window_start(window_start: datetime) -> datetime:

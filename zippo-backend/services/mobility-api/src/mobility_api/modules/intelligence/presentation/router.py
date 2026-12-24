@@ -14,12 +14,8 @@ from mobility_api.core_adapter import (
     HttpVendorRepository,
     get_core_client,
 )
-from zippo_shared.domain.pricing import calculate_delivery_fee_centavos
-from mobility_api.modules.dispatch.infrastructure.repositories import SqlAlchemyServiceZoneRepository
-from zippo_shared.auth import (
-    AuthPrincipal,
-    get_db_session,
-    get_optional_principal,
+from mobility_api.modules.dispatch.infrastructure.repositories import (
+    SqlAlchemyServiceZoneRepository,
 )
 from mobility_api.modules.intelligence.application.pipeline import (
     CandidateRiderProvider,
@@ -34,6 +30,12 @@ from mobility_api.modules.intelligence.domain.m3_optimizer import (
 from mobility_api.modules.intelligence.infrastructure.repositories import (
     SqlAlchemyRecommendationRunRepository,
 )
+from zippo_shared.auth import (
+    AuthPrincipal,
+    get_db_session,
+    get_optional_principal,
+)
+from zippo_shared.domain.pricing import calculate_delivery_fee_centavos
 from zippo_shared.domain.value_objects import GeoPoint
 from zippo_shared.infrastructure.system_clock import SystemClock, Uuid7Generator
 
