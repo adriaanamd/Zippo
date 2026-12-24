@@ -283,3 +283,149 @@ def _relocate_inter_route(
                 schedules[dst_rid] = dst_ins.schedule
                 return True
     return False
+
+
+def _rescue_unassigned(
+    *,
+    unassigned: list[BatchOrderItem],
+    available_riders: list[CandidateRider],
+    routes: dict[UUID | str, tuple[RouteStop, ...]],
+    schedules: dict[UUID | str, RouteSchedule],
+    items_by_id: dict[UUID | str, BatchOrderItem],
+    rider_by_id: dict[UUID | str, CandidateRider],
+    leg_fns: dict[UUID | str, LegFn],
+    now: datetime,
+    traffic_multiplier: float,
+    prefer_good_match: bool,
+) -> list[BatchOrderItem]:
+    """Phase 3: attempt 1-step relocate to rescue previously unassigned orders."""
+    still_unassigned: list[BatchOrderItem] = []
+    for u_item in unassigned:
+        rescued = False
+        for src_rid, src_stops in list(routes.items()):
+            if src_rid not in schedules or not src_stops:
+                continue
+            src_rider = rider_by_id[src_rid]
+            for oid in route_order_ids(src_stops):
+                moved_item = items_by_id.get(oid)
+                if moved_item is None:
+                    continue
+                reduced_src = remove_order_stops(src_stops, oid)
+                reduced_src_sched = simulate_route(
+                    start_point=src_rider.current_point,
+                    start_time=now,
+                    initial_load=src_rider.active_load_units,
+                    capacity_units=max(src_rider.capacity_units, 1),
+                    stops=reduced_src,
+                    get_leg=leg_fns[src_rid],
+                    shift_end=src_rider.shift_end,
+                )
+                if reduced_src_sched is None:
+                    continue
+                fit_u = find_best_insertion(
+                    rider=src_rider,
+                    base_stops=reduced_src,
+                    order_stops=u_item.stops,
+                    now=now,
+                    get_leg=leg_fns[src_rid],
+                    urgency_sec=u_item.urgency_sec,
+                    base_schedule=reduced_src_sched,
+                )
+                if fit_u is None:
+                    continue
+                reloc = _try_insert_best(
+                    item=moved_item,
+                    available_riders=available_riders,
+                    routes=routes,
+                    schedules=schedules,
+                    leg_fns=leg_fns,
+                    now=now,
+                    traffic_multiplier=traffic_multiplier,
+                    prefer_good_match=prefer_good_match,
+                    excluded_rider_id=src_rid,
+                )
+                if reloc is None:
+                    continue
+                dst_rid, dst_ins = reloc
+                routes[src_rid] = fit_u.stops
+                schedules[src_rid] = fit_u.schedule
+                routes[dst_rid] = dst_ins.stops
+                schedules[dst_rid] = dst_ins.schedule
+                rescued = True
+                break
+            if rescued:
+                break
+        if not rescued:
+            still_unassigned.append(u_item)
+    return still_unassigned
+
+
+def solve_vrptw_batch(
+    *,
+    items: list[BatchOrderItem],
+    riders: list[CandidateRider],
+    now: datetime,
+    get_leg_for_rider: Callable[[CandidateRider], LegFn],
+    traffic_multiplier: float,
+    prefer_good_match: bool = True,
+    max_improvement_iters: int = 25,
+) -> tuple[
+    dict[UUID | str, tuple[RouteStop, ...]],
+    dict[UUID | str, RouteSchedule],
+    list[BatchOrderItem],
+]:
+    """Construct VRPTW routes and refine them with intra/inter-route relocate & rescue."""
+    available_riders = [r for r in riders if r.available]
+    if not available_riders:
+        return {}, {}, list(items)
+
+    items_by_id: dict[UUID | str, BatchOrderItem] = {item.order_id: item for item in items}
+    rider_by_id: dict[UUID | str, CandidateRider] = {r.rider_id: r for r in available_riders}
+    leg_fns: dict[UUID | str, LegFn] = {r.rider_id: get_leg_for_rider(r) for r in available_riders}
+
+    routes, schedules, unassigned = _construct_initial_routes(
+        items=items,
+        available_riders=available_riders,
+        leg_fns=leg_fns,
+        now=now,
+        traffic_multiplier=traffic_multiplier,
+        prefer_good_match=prefer_good_match,
+    )
+
+    for _ in range(max_improvement_iters):
+        improved_intra = _relocate_intra_route(
+            routes=routes,
+            schedules=schedules,
+            items_by_id=items_by_id,
+            rider_by_id=rider_by_id,
+            leg_fns=leg_fns,
+            now=now,
+        )
+        improved_inter = _relocate_inter_route(
+            routes=routes,
+            schedules=schedules,
+            items_by_id=items_by_id,
+            rider_by_id=rider_by_id,
+            leg_fns=leg_fns,
+            now=now,
+            traffic_multiplier=traffic_multiplier,
+            prefer_good_match=prefer_good_match,
+        )
+        if not improved_intra and not improved_inter:
+            break
+
+    if unassigned:
+        unassigned = _rescue_unassigned(
+            unassigned=unassigned,
+            available_riders=available_riders,
+            routes=routes,
+            schedules=schedules,
+            items_by_id=items_by_id,
+            rider_by_id=rider_by_id,
+            leg_fns=leg_fns,
+            now=now,
+            traffic_multiplier=traffic_multiplier,
+            prefer_good_match=prefer_good_match,
+        )
+
+    return routes, schedules, unassigned
