@@ -14,6 +14,9 @@
     "build": "npm --prefix zippo-frontend run build",
     "start": "npm --prefix zippo-frontend run start",
     "typecheck": "npm --prefix zippo-frontend run typecheck",
-    "format": "npm --prefix zippo-frontend run format"
+    "format": "npm --prefix zippo-frontend run format",
+    "format:check": "npm --prefix zippo-frontend run format:check",
+    "test:frontend": "npm --prefix zippo-frontend run test:e2e",
+    "test:backend": "cd zippo-backend && ruff check packages services database tests && pytest -q"
   }
 }
