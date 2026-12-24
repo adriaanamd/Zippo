@@ -21,406 +21,59 @@ Combines three layers into one unified domain module:
 
 from __future__ import annotations
 
-import math
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from heapq import heappop, heappush
-from typing import Any, Protocol
+from typing import Any
 from uuid import UUID
 
 from zippo_shared.domain.value_objects import GeoPoint
 
-Point = tuple[float, float]
-Order = dict[str, Any]
-Rider = dict[str, Any]
-Assignment = dict[str, Any]
-LegFn = Callable[[GeoPoint, GeoPoint], tuple[int, float]]
-
-EARTH_RADIUS_KM = 6371.0088
-DEFAULT_SPEED_KMPH = 22.0
-DEFAULT_SERVICE_MINUTES = 4.0
-DEFAULT_PICKUP_SERVICE_MINUTES = 1.0
-DEFAULT_PREPAY_SERVICE_SECONDS = 180
-DEFAULT_TRAFFIC_MULTIPLIER = 1.15
-GOOD_DISTANCE_KM = 1.4
-GOOD_MAX_MINUTES = 15.0
-GOOD_RATING_MIN = 4.5
-LOW_TRAFFIC_MAX_MULTIPLIER = 1.20
-
-# A* configuration: keep grid bounded so route search stays fast and predictable.
-MAX_ASTAR_NODES = 12_000
-ASTAR_PADDING_DEG = 0.01
-ASTAR_BASE_STEP_DEG = 0.0018
-ASTAR_MAX_PATH_POINTS = 30
-
-_OPEN_HORIZON_HOURS = 24
-_DEFAULT_WAIT_WEIGHT = 0.1
-
-
-def _safe_float(value: Any, default: float = 0.0) -> float:
-    try:
-        if value is None or value == "":
-            return default
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _safe_int(value: Any, default: int = 0) -> int:
-    try:
-        if value is None or value == "":
-            return default
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def _clamp(value: int, lower: int, upper: int) -> int:
-    return max(lower, min(value, upper))
-
-
-def haversine_km(a: Point, b: Point) -> float:
-    """Great-circle distance between two lat/lng points."""
-    lat1, lon1 = map(math.radians, a)
-    lat2, lon2 = map(math.radians, b)
-    dlat = lat2 - lat1
-    dlon = lon2 - lon1
-    h = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon / 2) ** 2
-    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1.0, max(0.0, h))))
-
-
-# ---------------------------------------------------------------------------
-# Local geospatial grid A* pathfinder (original algorithm)
-# ---------------------------------------------------------------------------
-
-
-def _astar_grid(
-    start: Point,
-    goal: Point,
-    base_step_deg: float = ASTAR_BASE_STEP_DEG,
-    padding_deg: float = ASTAR_PADDING_DEG,
-) -> tuple[float, float, float, int, int]:
-    """Create a compact local grid for A*, returning (min_lat, min_lng, step_deg, rows, cols)."""
-    min_lat = min(start[0], goal[0]) - padding_deg
-    max_lat = max(start[0], goal[0]) + padding_deg
-    min_lng = min(start[1], goal[1]) - padding_deg
-    max_lng = max(start[1], goal[1]) + padding_deg
-
-    step = max(base_step_deg, 0.0006)
-    rows = max(int(math.ceil((max_lat - min_lat) / step)) + 1, 2)
-    cols = max(int(math.ceil((max_lng - min_lng) / step)) + 1, 2)
-
-    cell_count = rows * cols
-    if cell_count > MAX_ASTAR_NODES:
-        growth = math.sqrt(cell_count / MAX_ASTAR_NODES)
-        step *= growth
-        rows = max(int(math.ceil((max_lat - min_lat) / step)) + 1, 2)
-        cols = max(int(math.ceil((max_lng - min_lng) / step)) + 1, 2)
-
-    return min_lat, min_lng, step, rows, cols
-
-
-def _idx_to_point(idx: tuple[int, int], min_lat: float, min_lng: float, step: float) -> Point:
-    return min_lat + idx[0] * step, min_lng + idx[1] * step
-
-
-def _point_to_idx(
-    point: Point,
-    min_lat: float,
-    min_lng: float,
-    step: float,
-    rows: int,
-    cols: int,
-) -> tuple[int, int]:
-    row = int(round((point[0] - min_lat) / step))
-    col = int(round((point[1] - min_lng) / step))
-    return _clamp(row, 0, rows - 1), _clamp(col, 0, cols - 1)
-
-
-def _astar_neighbors(node: tuple[int, int], rows: int, cols: int) -> list[tuple[int, int]]:
-    r, c = node
-    neighbors: list[tuple[int, int]] = []
-    for dr in (-1, 0, 1):
-        for dc in (-1, 0, 1):
-            if dr == 0 and dc == 0:
-                continue
-            nr, nc = r + dr, c + dc
-            if 0 <= nr < rows and 0 <= nc < cols:
-                neighbors.append((nr, nc))
-    return neighbors
-
-
-def _reconstruct_astar_path(
-    came_from: dict[tuple[int, int], tuple[int, int]],
-    current: tuple[int, int],
-) -> list[tuple[int, int]]:
-    path = [current]
-    while current in came_from:
-        current = came_from[current]
-        path.append(current)
-    path.reverse()
-    return path
-
-
-def _downsample_path(path: list[Point], max_points: int = ASTAR_MAX_PATH_POINTS) -> list[Point]:
-    if len(path) <= max_points:
-        return path
-    stride = max((len(path) - 1) // (max_points - 1), 1)
-    sampled = [path[i] for i in range(0, len(path), stride)]
-    if sampled[-1] != path[-1]:
-        sampled.append(path[-1])
-    return sampled
-
-
-def astar_path(start: Point, goal: Point) -> list[Point]:
-    """Compute an A* polyline between two coordinates on a local synthetic grid."""
-    if start == goal:
-        return [start]
-
-    min_lat, min_lng, step, rows, cols = _astar_grid(start, goal)
-    start_idx = _point_to_idx(start, min_lat, min_lng, step, rows, cols)
-    goal_idx = _point_to_idx(goal, min_lat, min_lng, step, rows, cols)
-
-    open_heap: list[tuple[float, float, tuple[int, int]]] = []
-    came_from: dict[tuple[int, int], tuple[int, int]] = {}
-    g_score: dict[tuple[int, int], float] = {start_idx: 0.0}
-
-    heappush(open_heap, (haversine_km(start, goal), 0.0, start_idx))
-    closed: set[tuple[int, int]] = set()
-    iterations = 0
-    max_iterations = rows * cols * 4
-
-    while open_heap and iterations < max_iterations:
-        iterations += 1
-        _, current_g, current = heappop(open_heap)
-        if current in closed:
-            continue
-        if current == goal_idx:
-            idx_path = _reconstruct_astar_path(came_from, current)
-            point_path = [_idx_to_point(idx, min_lat, min_lng, step) for idx in idx_path]
-            if point_path:
-                point_path[0] = start
-                point_path[-1] = goal
-            return _downsample_path(point_path)
-
-        closed.add(current)
-        current_point = _idx_to_point(current, min_lat, min_lng, step)
-
-        for neighbor in _astar_neighbors(current, rows, cols):
-            if neighbor in closed:
-                continue
-            neighbor_point = _idx_to_point(neighbor, min_lat, min_lng, step)
-            tentative_g = current_g + haversine_km(current_point, neighbor_point)
-            best_known = g_score.get(neighbor)
-            if best_known is not None and tentative_g >= best_known:
-                continue
-
-            came_from[neighbor] = current
-            g_score[neighbor] = tentative_g
-            heuristic = haversine_km(neighbor_point, goal)
-            heappush(open_heap, (tentative_g + heuristic, tentative_g, neighbor))
-
-    return [start, goal]
-
-
-def path_distance_km(path: Sequence[Point]) -> float:
-    """Compute cumulative Haversine length of a polyline."""
-    if len(path) < 2:
-        return 0.0
-    return sum(haversine_km(path[idx - 1], path[idx]) for idx in range(1, len(path)))
-
-
-# ---------------------------------------------------------------------------
-# Shared domain helpers & original scoring rules
-# ---------------------------------------------------------------------------
-
-
-def order_points(order: Order) -> tuple[Point, Point]:
-    pickup = (_safe_float(order.get("pickup_lat")), _safe_float(order.get("pickup_lng")))
-    dropoff = (_safe_float(order.get("dropoff_lat")), _safe_float(order.get("dropoff_lng")))
-    return pickup, dropoff
-
-
-def rider_point(rider: Rider) -> Point:
-    return (_safe_float(rider.get("current_lat")), _safe_float(rider.get("current_lng")))
-
-
-def rider_rating(rider: Rider) -> float:
-    raw = rider.get("average_rating")
-    if raw is None or raw == "":
-        raw = rider.get("rating")
-    return _safe_float(raw, 0.0)
-
-
-def direct_order_distance_km(order: Order) -> float:
-    pickup, dropoff = order_points(order)
-    return haversine_km(pickup, dropoff)
-
-
-def estimate_minutes(
-    distance_km: float,
-    speed_kmph: float = DEFAULT_SPEED_KMPH,
-    traffic_multiplier: float = DEFAULT_TRAFFIC_MULTIPLIER,
-    service_minutes: float = DEFAULT_SERVICE_MINUTES,
-) -> float:
-    """Estimate travel plus service time in minutes."""
-    speed = max(speed_kmph, 1.0)
-    travel_minutes = (distance_km / speed) * 60.0 * max(traffic_multiplier, 0.1)
-    return travel_minutes + service_minutes
-
-
-def _urgency_penalty_values(priority: int, promised_minutes: int) -> float:
-    penalty = priority * 0.20
-    if promised_minutes and promised_minutes <= 30:
-        penalty += 0.25
-    return penalty
-
-
-def urgency_penalty(order: Order) -> float:
-    """Small negative cost for urgent orders so they get selected earlier."""
-    return _urgency_penalty_values(
-        _safe_int(order.get("priority"), 0),
-        _safe_int(order.get("promised_minutes"), 0),
-    )
-
-
-def incremental_cost(
-    rider: Rider,
-    order: Order,
-    rider_current_point: Point | None = None,
-    traffic_multiplier: float = DEFAULT_TRAFFIC_MULTIPLIER,
-) -> float:
-    """Estimate cost (minutes) of assigning an order to a rider, adjusted for urgency."""
-    current = rider_current_point or rider_point(rider)
-    pickup, dropoff = order_points(order)
-    distance = haversine_km(current, pickup) + haversine_km(pickup, dropoff)
-    speed = _safe_float(rider.get("speed_kmph"), DEFAULT_SPEED_KMPH)
-    minutes = estimate_minutes(distance, speed_kmph=speed, traffic_multiplier=traffic_multiplier)
-    return max(minutes - urgency_penalty(order), 0.0)
-
-
-def _is_good_match_metrics(
-    *,
-    current: Point,
-    pickup: Point,
-    dropoff: Point,
-    speed_kmph: float,
-    rating: float,
-    traffic_multiplier: float,
-) -> bool:
-    """Evaluate original 'goods' match criteria shared across dict & domain models."""
-    to_pickup = haversine_km(current, pickup)
-    to_dropoff = haversine_km(current, dropoff)
-    if to_pickup > GOOD_DISTANCE_KM or to_dropoff > GOOD_DISTANCE_KM:
-        return False
-    if traffic_multiplier > LOW_TRAFFIC_MAX_MULTIPLIER:
-        return False
-    if rating < GOOD_RATING_MIN:
-        return False
-
-    total_distance = to_pickup + haversine_km(pickup, dropoff)
-    minutes = estimate_minutes(
-        total_distance,
-        speed_kmph=speed_kmph,
-        traffic_multiplier=traffic_multiplier,
-    )
-    return minutes <= GOOD_MAX_MINUTES
-
-
-def is_good_match(
-    rider: Rider,
-    order: Order,
-    traffic_multiplier: float,
-    rider_current_point: Point | None = None,
-) -> bool:
-    """Business logic for a 'goods' match."""
-    current = rider_current_point or rider_point(rider)
-    pickup, dropoff = order_points(order)
-    return _is_good_match_metrics(
-        current=current,
-        pickup=pickup,
-        dropoff=dropoff,
-        speed_kmph=_safe_float(rider.get("speed_kmph"), DEFAULT_SPEED_KMPH),
-        rating=rider_rating(rider),
-        traffic_multiplier=traffic_multiplier,
-    )
-
-
-def sort_orders_by_priority(orders: Iterable[Order]) -> list[Order]:
-    """Urgent, closer-deadline orders go first."""
-    return sorted(
-        [dict(order) for order in orders],
-        key=lambda order: (
-            -_safe_int(order.get("priority"), 0),
-            _safe_int(order.get("promised_minutes"), 10_000),
-            direct_order_distance_km(order),
-        ),
-    )
-
-
-# ---------------------------------------------------------------------------
-# Hexagonal TravelTimeProvider port & adapters
-# ---------------------------------------------------------------------------
-
-
-class TravelTimeProvider(Protocol):
-    """Hexagonal outbound port for road-network travel time estimation (PRD 7.4, 9.6)."""
-
-    async def estimate_seconds(self, origin: GeoPoint, destination: GeoPoint) -> int: ...
-
-
-class RoadFactorTravelTimeAdapter:
-    """Deterministic road-network estimator for Olongapo pilot / offline tests.
-
-    Uses Haversine distance * 1.38 urban road winding factor at 24 km/h average
-    motorcycle speed plus a 2-minute intersection buffer.
-    """
-
-    def __init__(self, *, avg_speed_kmh: float = 24.0, winding_factor: float = 1.38) -> None:
-        self._speed_kmh = avg_speed_kmh
-        self._winding_factor = winding_factor
-
-    async def estimate_seconds(self, origin: GeoPoint, destination: GeoPoint) -> int:
-        road_km = origin.haversine_km(destination) * self._winding_factor
-        travel_seconds = int((road_km / self._speed_kmh) * 3600)
-        return max(180, travel_seconds + 120)
-
-
-class AStarTravelTimeAdapter:
-    """TravelTimeProvider combining local-grid A* path distance with traffic & speed."""
-
-    def __init__(
-        self,
-        *,
-        avg_speed_kmh: float = DEFAULT_SPEED_KMPH,
-        traffic_multiplier: float = DEFAULT_TRAFFIC_MULTIPLIER,
-        service_minutes: float = 0.0,
-        min_seconds: int = 60,
-    ) -> None:
-        self._speed_kmh = max(avg_speed_kmh, 1.0)
-        self._traffic_multiplier = max(traffic_multiplier, 0.1)
-        self._service_minutes = max(service_minutes, 0.0)
-        self._min_seconds = max(min_seconds, 0)
-
-    def estimate_leg_sync(self, origin: GeoPoint, destination: GeoPoint) -> tuple[int, float]:
-        """Compute (travel_seconds, astar_distance_km) synchronously."""
-        path = astar_path((origin.lat, origin.lng), (destination.lat, destination.lng))
-        dist_km = path_distance_km(path)
-        minutes = estimate_minutes(
-            dist_km,
-            speed_kmph=self._speed_kmh,
-            traffic_multiplier=self._traffic_multiplier,
-            service_minutes=self._service_minutes,
-        )
-        seconds = 0 if origin == destination and self._service_minutes == 0 else int(
-            round(minutes * 60.0)
-        )
-        return max(self._min_seconds, seconds), dist_km
-
-    async def estimate_seconds(self, origin: GeoPoint, destination: GeoPoint) -> int:
-        seconds, _ = self.estimate_leg_sync(origin, destination)
-        return seconds
+from mobility_api.modules.intelligence.domain.m3.routing import (
+    ASTAR_BASE_STEP_DEG,
+    ASTAR_MAX_PATH_POINTS,
+    ASTAR_PADDING_DEG,
+    DEFAULT_PICKUP_SERVICE_MINUTES,
+    DEFAULT_PREPAY_SERVICE_SECONDS,
+    DEFAULT_SERVICE_MINUTES,
+    DEFAULT_SPEED_KMPH,
+    DEFAULT_TRAFFIC_MULTIPLIER,
+    DEFAULT_WAIT_WEIGHT as _DEFAULT_WAIT_WEIGHT,
+    EARTH_RADIUS_KM,
+    GOOD_DISTANCE_KM,
+    GOOD_MAX_MINUTES,
+    GOOD_RATING_MIN,
+    LOW_TRAFFIC_MAX_MULTIPLIER,
+    MAX_ASTAR_NODES,
+    OPEN_HORIZON_HOURS as _OPEN_HORIZON_HOURS,
+    AStarTravelTimeAdapter,
+    Assignment,
+    LegFn,
+    Order,
+    Point,
+    Rider,
+    RoadFactorTravelTimeAdapter,
+    TravelTimeProvider,
+    astar_path,
+    clamp as _clamp,
+    haversine_km,
+    path_distance_km,
+    safe_float as _safe_float,
+    safe_int as _safe_int,
+)
+from mobility_api.modules.intelligence.domain.m3.scoring import (
+    direct_order_distance_km,
+    estimate_minutes,
+    incremental_cost,
+    is_good_match,
+    is_good_match_metrics as _is_good_match_metrics,
+    order_points,
+    rider_point,
+    rider_rating,
+    sort_orders_by_priority,
+    urgency_penalty,
+    urgency_penalty_values as _urgency_penalty_values,
+)
 
 
 # ---------------------------------------------------------------------------
