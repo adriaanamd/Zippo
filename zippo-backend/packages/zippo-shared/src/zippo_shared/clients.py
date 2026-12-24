@@ -329,6 +329,15 @@ class CoreHttpClient(InternalHttpClient):
         data = await self.request_json("GET", "/internal/v1/catalog/vendors")
         return list(data.get("vendors", []))
 
+    async def increment_product_impressions(self, product_ids: list[UUID]) -> None:
+        if not product_ids:
+            return
+        await self.request_json(
+            "POST",
+            "/internal/v1/catalog/products/impressions",
+            json_body={"ids": [str(pid) for pid in product_ids]},
+        )
+
     async def batch_products(self, product_ids: list[UUID]) -> list[dict[str, Any]]:
         if not product_ids:
             return []

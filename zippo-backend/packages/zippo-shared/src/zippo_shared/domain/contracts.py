@@ -140,3 +140,6 @@ class DeliveryAssignmentDTO:
     def mark_completed(self, now: datetime) -> None:
         self.status = AssignmentStatus.COMPLETED
         self.completed_at = now
+
+    def complete(self, now: datetime) -> None:
+        self.mark_completed(now)
