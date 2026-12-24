@@ -3,10 +3,10 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo_shared.bootstrap.app import create_app
-from zippo_shared.config import Settings
 from core_api.modules.identity.infrastructure.repositories import LoggingSmsOtpAdapter
 from core_api.modules.identity.presentation.router import router as identity_router
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
 from zippo_shared.infrastructure.database import Base
 
 

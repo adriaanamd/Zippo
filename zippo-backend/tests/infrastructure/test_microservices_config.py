@@ -66,7 +66,10 @@ def test_core_and_mobility_routers_are_disjoint() -> None:
 def test_caddyfile_blocks_internal_routes_and_covers_mobility_routes(caddyfile_name: str) -> None:
     text = (DEPLOY_DIR / caddyfile_name).read_text(encoding="utf-8")
     assert "@internal path /internal /internal/*" in text
-    assert "respond @internal 403" in text
+    assert (
+        "respond @internal 403" in text
+        or re.search(r"handle\s+@internal\s*\{\s*respond\s+403\s*\}", text) is not None
+    )
     assert "reverse_proxy core-api:8001" in text
     assert "reverse_proxy mobility-api:8002" in text
     assert "/health/mobility" in text

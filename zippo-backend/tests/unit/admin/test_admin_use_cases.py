@@ -14,8 +14,8 @@ from core_api.modules.admin.domain import (
 )
 from core_api.modules.cash.domain.models import CashRemittance
 from core_api.modules.catalog.domain.models import Product, Vendor
-from mobility_api.modules.dispatch.domain.models import Rider
 from core_api.modules.orders.domain.models import Order, OrderEvent
+from mobility_api.modules.dispatch.domain.models import Rider
 from zippo_shared.domain.value_objects import GeoPoint, Money
 from zippo_shared.infrastructure.system_clock import FixedClock, Uuid7Generator
 

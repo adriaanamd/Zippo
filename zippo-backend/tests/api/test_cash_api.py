@@ -4,23 +4,22 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from tests.service_harness import create_microservice_test_gateway
 
-from zippo_shared.bootstrap.app import create_app
-from zippo_shared.config import Settings
-from core_api.modules.cash.presentation.router import router as cash_router
 from core_api.modules.catalog.domain.models import Product, Vendor
 from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
-from mobility_api.modules.dispatch.domain.models import Rider
-from mobility_api.modules.dispatch.infrastructure.repositories import SqlAlchemyRiderRepository
 from core_api.modules.identity.domain.models import User, UserRole
 from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from core_api.modules.identity.infrastructure.security import JwtTokenService
 from core_api.modules.orders.domain.models import Order, PayerMode
-from zippo_shared.domain.enums import OrderStatus
 from core_api.modules.orders.infrastructure.repositories import SqlAlchemyOrderRepository
+from mobility_api.modules.dispatch.domain.models import Rider
+from mobility_api.modules.dispatch.infrastructure.repositories import SqlAlchemyRiderRepository
+from zippo_shared.config import Settings
+from zippo_shared.domain.enums import OrderStatus
 from zippo_shared.domain.value_objects import GeoPoint, Money, TimeWindow, uuid7
 from zippo_shared.infrastructure.database import Base
 
@@ -28,7 +27,7 @@ from zippo_shared.infrastructure.database import Base
 @pytest.mark.asyncio
 async def test_rider_collect_cash_and_remit_api() -> None:
     settings = Settings(app_env="test", database_url="sqlite+aiosqlite:///:memory:")
-    app = create_app(settings, routers=[cash_router])
+    app = create_microservice_test_gateway(settings)
 
     async with app.state.engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

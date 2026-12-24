@@ -120,7 +120,7 @@ def test_s3_lifecycle_only_expires_upload_prefix_when_retention_is_enabled(
         {
             "Id": "ExpirePortfolioUploads",
             "Status": "Enabled",
-            "Filter": {"Prefix": "zippo/"},
+            "Prefix": "zippo/",
             "ExpirationInDays": {"Ref": "UploadExpiryDays"},
         }
     ]

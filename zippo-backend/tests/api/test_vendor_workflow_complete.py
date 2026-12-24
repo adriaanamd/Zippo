@@ -10,10 +10,13 @@ from zoneinfo import ZoneInfo
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-
 from tests.service_harness import create_microservice_test_gateway as create_full_app
-from zippo_shared.config import Settings
+
 from core_api.modules.cash.infrastructure.models import LedgerEntryORM
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import JwtTokenService
+from core_api.modules.orders.infrastructure.models import OrderORM
 from mobility_api.modules.dispatch.application.coordinator import run_dispatch_and_late_risk_sweep
 from mobility_api.modules.dispatch.application.use_cases import DispatchService
 from mobility_api.modules.dispatch.domain.models import Rider
@@ -26,9 +29,6 @@ from mobility_api.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyRiderShiftRepository,
     SqlAlchemyServiceZoneRepository,
 )
-from core_api.modules.identity.domain.models import User, UserRole
-from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from core_api.modules.identity.infrastructure.security import JwtTokenService
 from mobility_api.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
 from worker_service.notifications.application import NotificationService
 from worker_service.notifications.infrastructure import (
@@ -36,7 +36,7 @@ from worker_service.notifications.infrastructure import (
     SqlAlchemyNotificationRepository,
     StubNotificationSender,
 )
-from core_api.modules.orders.infrastructure.models import OrderORM
+from zippo_shared.config import Settings
 from zippo_shared.infrastructure.database import Base
 from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
 from zippo_shared.infrastructure.system_clock import SystemClock, Uuid7Generator
@@ -453,8 +453,9 @@ async def test_vendor_onboarding_staff_catalog_sla_and_cod_payouts(tmp_path: Pat
                 clock=SystemClock(),
                 ids=Uuid7Generator(),
             )
-            sweep = await run_dispatch_and_late_risk_sweep(session, dispatch_svc, notifier=notifier)
-            assert sweep["expired_vendor_orders"] == 1
+            expired_res = await app.state.core_client.expire_pending_vendor_orders()
+            assert expired_res["expired_vendor_orders"] == 1
+            await run_dispatch_and_late_risk_sweep(session, dispatch_svc, notifier=notifier)
             await session.commit()
 
         # 10. Rider leg -> cash_remitted -> COD payout batch -> manual mark-paid

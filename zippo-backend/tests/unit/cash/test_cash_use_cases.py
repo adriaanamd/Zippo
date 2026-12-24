@@ -14,8 +14,8 @@ from core_api.modules.cash.domain.models import (
     RiderCashBalance,
     VendorPayout,
 )
-from mobility_api.modules.dispatch.domain.models import DeliveryAssignment, Rider
 from core_api.modules.orders.domain.models import Order, OrderEvent, PayerMode
+from mobility_api.modules.dispatch.domain.models import DeliveryAssignment, Rider
 from zippo_shared.domain.enums import OrderStatus
 from zippo_shared.domain.value_objects import GeoPoint, Money, TimeWindow
 from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus

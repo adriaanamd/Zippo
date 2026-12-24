@@ -3,12 +3,12 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from zippo_shared.bootstrap.app import create_app
-from zippo_shared.config import Settings
 from core_api.modules.catalog.presentation.router import router as catalog_router
-from zippo_shared.domain.enums import UserRole
 from core_api.modules.identity.infrastructure.security import Argon2PasswordHasher, JwtTokenService
 from core_api.modules.identity.presentation.router import router as identity_router
+from zippo_shared.bootstrap.app import create_app
+from zippo_shared.config import Settings
+from zippo_shared.domain.enums import UserRole
 from zippo_shared.infrastructure.database import Base
 
 

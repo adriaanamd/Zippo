@@ -4,9 +4,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from tests.service_harness import create_microservice_test_gateway
 
-from zippo_shared.bootstrap.app import create_app
-from zippo_shared.config import Settings
 from core_api.modules.catalog.domain.models import Product, Vendor
 from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
@@ -15,7 +14,7 @@ from core_api.modules.catalog.infrastructure.repositories import (
 from core_api.modules.identity.domain.models import User, UserRole
 from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
 from mobility_api.modules.intelligence.domain.m3_optimizer import CandidateRider
-from mobility_api.modules.intelligence.presentation.router import router as intelligence_router
+from zippo_shared.config import Settings
 from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
 from zippo_shared.infrastructure.database import Base
 
@@ -31,7 +30,7 @@ class _FixedRiderProvider:
 @pytest.mark.asyncio
 async def test_gift_request_and_delivery_quote_endpoints() -> None:
     settings = Settings(app_env="test", database_url="sqlite+aiosqlite:///:memory:")
-    app = create_app(settings, routers=[intelligence_router])
+    app = create_microservice_test_gateway(settings)
     rider_id = uuid7()
     app.state.rider_provider_factory = lambda _s: _FixedRiderProvider(
         [

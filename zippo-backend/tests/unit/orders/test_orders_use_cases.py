@@ -6,10 +6,10 @@ from uuid import UUID
 import pytest
 
 from core_api.modules.catalog.domain.models import Product, Vendor
-from mobility_api.modules.dispatch.domain.models import DeliveryAssignment, Rider
 from core_api.modules.identity.domain.models import User
 from core_api.modules.orders.application.use_cases import DefaultCodRiskChecker, OrderService
 from core_api.modules.orders.domain.models import DeliveryProof, Order, OrderEvent, PayerMode
+from mobility_api.modules.dispatch.domain.models import DeliveryAssignment, Rider
 from zippo_shared.domain.enums import OrderStatus
 from zippo_shared.domain.exceptions import ForbiddenError, ValidationError
 from zippo_shared.domain.value_objects import GeoPoint, Money

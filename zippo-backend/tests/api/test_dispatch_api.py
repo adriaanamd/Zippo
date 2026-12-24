@@ -2,19 +2,18 @@
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from tests.service_harness import create_microservice_test_gateway
 
-from zippo_shared.bootstrap.app import create_app
-from zippo_shared.config import Settings
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import JwtTokenService
 from mobility_api.modules.dispatch.domain.models import Rider, ServiceZone
 from mobility_api.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyDispatchOfferRepository,
     SqlAlchemyRiderRepository,
     SqlAlchemyServiceZoneRepository,
 )
-from mobility_api.modules.dispatch.presentation.router import router as dispatch_router
-from core_api.modules.identity.domain.models import User, UserRole
-from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from core_api.modules.identity.infrastructure.security import JwtTokenService
+from zippo_shared.config import Settings
 from zippo_shared.domain.value_objects import Money, uuid7
 from zippo_shared.infrastructure.database import Base
 
@@ -22,7 +21,7 @@ from zippo_shared.infrastructure.database import Base
 @pytest.mark.asyncio
 async def test_rider_shift_location_and_offer_accept_api() -> None:
     settings = Settings(app_env="test", database_url="sqlite+aiosqlite:///:memory:")
-    app = create_app(settings, routers=[dispatch_router])
+    app = create_microservice_test_gateway(settings)
 
     async with app.state.engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

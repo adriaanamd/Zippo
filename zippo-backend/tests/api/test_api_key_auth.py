@@ -1,11 +1,11 @@
 """API integration tests for X-API-Key authentication, public catalog, and demo login."""
 
 import pytest
-from httpx import ASGITransport, AsyncClient
-
-from tests.service_harness import create_microservice_test_gateway as create_full_app
-from zippo_shared.config import Settings
 from database.seed import seed_staging_data
+from httpx import ASGITransport, AsyncClient
+from tests.service_harness import create_microservice_test_gateway as create_full_app
+
+from zippo_shared.config import Settings
 from zippo_shared.infrastructure.database import Base
 
 

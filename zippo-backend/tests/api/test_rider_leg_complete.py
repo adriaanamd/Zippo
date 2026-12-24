@@ -8,15 +8,17 @@ from uuid import UUID
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-
 from tests.service_harness import create_microservice_test_gateway as create_full_app
-from zippo_shared.config import Settings
+
 from core_api.modules.cash.infrastructure.models import RiderCashBalanceORM
 from core_api.modules.catalog.domain.models import Product, Vendor
 from core_api.modules.catalog.infrastructure.repositories import (
     SqlAlchemyProductRepository,
     SqlAlchemyVendorRepository,
 )
+from core_api.modules.identity.domain.models import User, UserRole
+from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
+from core_api.modules.identity.infrastructure.security import JwtTokenService
 from mobility_api.modules.dispatch.application.coordinator import run_dispatch_and_late_risk_sweep
 from mobility_api.modules.dispatch.application.use_cases import DispatchService
 from mobility_api.modules.dispatch.domain.models import DispatchOffer, Rider
@@ -29,10 +31,8 @@ from mobility_api.modules.dispatch.infrastructure.repositories import (
     SqlAlchemyRiderShiftRepository,
     SqlAlchemyServiceZoneRepository,
 )
-from core_api.modules.identity.domain.models import User, UserRole
-from core_api.modules.identity.infrastructure.repositories import SqlAlchemyUserRepository
-from core_api.modules.identity.infrastructure.security import JwtTokenService
 from mobility_api.modules.intelligence.domain.m3_optimizer import RoadFactorTravelTimeAdapter
+from zippo_shared.config import Settings
 from zippo_shared.domain.value_objects import GeoPoint, Money, uuid7
 from zippo_shared.infrastructure.database import Base
 from zippo_shared.infrastructure.in_memory_bus import InMemoryEventBus
