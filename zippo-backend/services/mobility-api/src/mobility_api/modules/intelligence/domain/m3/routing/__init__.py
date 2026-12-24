@@ -1,1 +1,73 @@
 """Geospatial, A* pathfinding, and travel-time estimation modules for M3."""
+
+from mobility_api.modules.intelligence.domain.m3.routing.astar import (
+    astar_path,
+    path_distance_km,
+)
+from mobility_api.modules.intelligence.domain.m3.routing.constants import (
+    ASTAR_BASE_STEP_DEG,
+    ASTAR_MAX_PATH_POINTS,
+    ASTAR_PADDING_DEG,
+    DEFAULT_PICKUP_SERVICE_MINUTES,
+    DEFAULT_PREPAY_SERVICE_SECONDS,
+    DEFAULT_SERVICE_MINUTES,
+    DEFAULT_SPEED_KMPH,
+    DEFAULT_TRAFFIC_MULTIPLIER,
+    DEFAULT_WAIT_WEIGHT,
+    EARTH_RADIUS_KM,
+    GOOD_DISTANCE_KM,
+    GOOD_MAX_MINUTES,
+    GOOD_RATING_MIN,
+    LOW_TRAFFIC_MAX_MULTIPLIER,
+    MAX_ASTAR_NODES,
+    OPEN_HORIZON_HOURS,
+)
+from mobility_api.modules.intelligence.domain.m3.routing.geo import (
+    Assignment,
+    LegFn,
+    Order,
+    Point,
+    Rider,
+    clamp,
+    haversine_km,
+    safe_float,
+    safe_int,
+)
+from mobility_api.modules.intelligence.domain.m3.routing.travel_time import (
+    AStarTravelTimeAdapter,
+    RoadFactorTravelTimeAdapter,
+    TravelTimeProvider,
+)
+
+__all__ = [
+    "ASTAR_BASE_STEP_DEG",
+    "ASTAR_MAX_PATH_POINTS",
+    "ASTAR_PADDING_DEG",
+    "AStarTravelTimeAdapter",
+    "Assignment",
+    "DEFAULT_PICKUP_SERVICE_MINUTES",
+    "DEFAULT_PREPAY_SERVICE_SECONDS",
+    "DEFAULT_SERVICE_MINUTES",
+    "DEFAULT_SPEED_KMPH",
+    "DEFAULT_TRAFFIC_MULTIPLIER",
+    "DEFAULT_WAIT_WEIGHT",
+    "EARTH_RADIUS_KM",
+    "GOOD_DISTANCE_KM",
+    "GOOD_MAX_MINUTES",
+    "GOOD_RATING_MIN",
+    "LOW_TRAFFIC_MAX_MULTIPLIER",
+    "LegFn",
+    "MAX_ASTAR_NODES",
+    "OPEN_HORIZON_HOURS",
+    "Order",
+    "Point",
+    "Rider",
+    "RoadFactorTravelTimeAdapter",
+    "TravelTimeProvider",
+    "astar_path",
+    "clamp",
+    "haversine_km",
+    "path_distance_km",
+    "safe_float",
+    "safe_int",
+]
