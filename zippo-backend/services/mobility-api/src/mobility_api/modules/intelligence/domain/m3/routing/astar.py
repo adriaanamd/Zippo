@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
+from heapq import heappop, heappush
 
 from mobility_api.modules.intelligence.domain.m3.routing.constants import (
     ASTAR_BASE_STEP_DEG,
@@ -10,7 +12,7 @@ from mobility_api.modules.intelligence.domain.m3.routing.constants import (
     ASTAR_PADDING_DEG,
     MAX_ASTAR_NODES,
 )
-from mobility_api.modules.intelligence.domain.m3.routing.geo import Point, clamp
+from mobility_api.modules.intelligence.domain.m3.routing.geo import Point, clamp, haversine_km
 
 
 def _astar_grid(
@@ -89,3 +91,61 @@ def _downsample_path(path: list[Point], max_points: int = ASTAR_MAX_PATH_POINTS)
     if sampled[-1] != path[-1]:
         sampled.append(path[-1])
     return sampled
+
+
+def astar_path(start: Point, goal: Point) -> list[Point]:
+    """Compute an A* polyline between two coordinates on a local synthetic grid."""
+    if start == goal:
+        return [start]
+
+    min_lat, min_lng, step, rows, cols = _astar_grid(start, goal)
+    start_idx = _point_to_idx(start, min_lat, min_lng, step, rows, cols)
+    goal_idx = _point_to_idx(goal, min_lat, min_lng, step, rows, cols)
+
+    open_heap: list[tuple[float, float, tuple[int, int]]] = []
+    came_from: dict[tuple[int, int], tuple[int, int]] = {}
+    g_score: dict[tuple[int, int], float] = {start_idx: 0.0}
+
+    heappush(open_heap, (haversine_km(start, goal), 0.0, start_idx))
+    closed: set[tuple[int, int]] = set()
+    iterations = 0
+    max_iterations = rows * cols * 4
+
+    while open_heap and iterations < max_iterations:
+        iterations += 1
+        _, current_g, current = heappop(open_heap)
+        if current in closed:
+            continue
+        if current == goal_idx:
+            idx_path = _reconstruct_astar_path(came_from, current)
+            point_path = [_idx_to_point(idx, min_lat, min_lng, step) for idx in idx_path]
+            if point_path:
+                point_path[0] = start
+                point_path[-1] = goal
+            return _downsample_path(point_path)
+
+        closed.add(current)
+        current_point = _idx_to_point(current, min_lat, min_lng, step)
+
+        for neighbor in _astar_neighbors(current, rows, cols):
+            if neighbor in closed:
+                continue
+            neighbor_point = _idx_to_point(neighbor, min_lat, min_lng, step)
+            tentative_g = current_g + haversine_km(current_point, neighbor_point)
+            best_known = g_score.get(neighbor)
+            if best_known is not None and tentative_g >= best_known:
+                continue
+
+            came_from[neighbor] = current
+            g_score[neighbor] = tentative_g
+            heuristic = haversine_km(neighbor_point, goal)
+            heappush(open_heap, (tentative_g + heuristic, tentative_g, neighbor))
+
+    return [start, goal]
+
+
+def path_distance_km(path: Sequence[Point]) -> float:
+    """Compute cumulative Haversine length of a polyline."""
+    if len(path) < 2:
+        return 0.0
+    return sum(haversine_km(path[idx - 1], path[idx]) for idx in range(1, len(path)))
